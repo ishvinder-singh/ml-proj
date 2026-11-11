@@ -338,7 +338,7 @@ def events(years: int | Iterable[int] | None = None, role: Role = "all",
 
     aid = df["actor_id"]
     is_teacher = aid.eq("T").fillna(False).astype(bool)
-    is_student = aid.str.startswith("S").fillna(False).astype(bool)
+    is_student = aid.str.startswith("S", na=False).astype(bool)
     unknown = aid.notna() & ~is_teacher & ~is_student
     if unknown.any():
         _warn(f"events: {int(unknown.sum())} row(s) with actor_id that is neither 'T' nor 'S...', "
