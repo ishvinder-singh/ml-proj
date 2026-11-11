@@ -1,7 +1,7 @@
 """Rebuild everything from the raw dataset: tables, predictions, metrics, figures, results page.
 
     uv run python scripts/run_all.py            # everything: 10 minutes on 8 cores
-    uv run python scripts/run_all.py --quick    # linear models and the hurdle only: a smoke test
+    uv run python scripts/run_all.py --quick    # smoke test: mean, ridge and hurdle, 12 configurations
 
 Writes (on Colab, data/ is MyDrive/tcs_work; see paths.work_dir)
     data/processed/   features_<checkpoint>.parquet, targets.parquet, homework.parquet   (student rows, not in git)
@@ -26,20 +26,22 @@ from tcs import checkpoints, drift, evaluate, features, figures, homework, model
 
 REGRESSORS = [m for m in models.REGRESSORS]
 CLASSIFIERS = list(models.CLASSIFIERS)
-QUICK = ["mean", "hw_count", "ridge_counts", "ridge", "lasso", "hurdle", "logistic"]
+QUICK = ["mean", "ridge", "hurdle"]   # smoke test: does the code run end to end on this machine
 ABLATION = ["ridge", "lgbm"]
-BEST = "ensemble_hurdle"          # the model the report leads with; see docs/DECISIONS.md
+BEST = "ensemble_hurdle"          # the model the report leads with
 
 
 def configs(quick: bool) -> list[dict]:
     """Every (checkpoint, model, feature set, scaling, scheme, target) to score."""
-    all_models = QUICK if quick else REGRESSORS + CLASSIFIERS
-    ablation = ["ridge"] if quick else ABLATION
+    base = {"feature_set": "combined", "scaling": "rank", "scheme": "all_prior", "target": "score", "variant": "strict"}
+    if quick:
+        return [base | {"checkpoint": cp, "model": m} for cp in checkpoints.PREDICTION for m in QUICK]
+    all_models = REGRESSORS + CLASSIFIERS
+    ablation = ABLATION
     out: list[dict] = []
 
     def add(**kw):
-        cfg = {"feature_set": "combined", "scaling": "rank", "scheme": "all_prior", "target": "score",
-               "variant": "strict"} | kw
+        cfg = base | kw
         if cfg not in out:
             out.append(cfg)
 
@@ -55,12 +57,11 @@ def configs(quick: bool) -> list[dict]:
                 add(checkpoint=cp, model=m, scheme=scheme)
                 add(checkpoint=cp, model=m, scheme=scheme, feature_set="homework")
                 add(checkpoint=cp, model=m, scheme=scheme, feature_set="activity")
-        if not quick:
-            for fs in ("activity", "homework"):
-                add(checkpoint=cp, model=BEST, feature_set=fs)
-            for scheme in ("previous_only", "in_cohort"):
-                add(checkpoint=cp, model=BEST, scheme=scheme)
-            add(checkpoint=cp, model=BEST, scaling="rank_all")
+        for fs in ("activity", "homework"):
+            add(checkpoint=cp, model=BEST, feature_set=fs)
+        for scheme in ("previous_only", "in_cohort"):
+            add(checkpoint=cp, model=BEST, scheme=scheme)
+        add(checkpoint=cp, model=BEST, scaling="rank_all")
         add(checkpoint=cp, model="logistic", scheme="in_cohort")
         add(checkpoint=cp, model="logistic", scheme="previous_only")
         add(checkpoint=cp, model="mean", scheme="previous_only")
@@ -101,7 +102,7 @@ def main() -> None:
     for cp in checkpoints.ALL:
         X[cp, "strict"] = features.build(cp)
         X[cp, "strict"].to_parquet(work / "processed" / f"features_{cp}.parquet")
-    for cp in checkpoints.PREDICTION:
+    for cp in () if args.quick else checkpoints.PREDICTION:
         X[cp, "scores_at_deadline"] = features.build(cp, scores_known_at_deadline=True)
     checkpoints.table().astype(str).to_csv(tables / "checkpoint_cutoffs.csv")
     print(f"tables built  {time.time() - t0:.0f}s")
@@ -118,7 +119,8 @@ def main() -> None:
     evaluate.average(summary).to_csv(tables / "metrics_mean.csv", index=False)
     head = preds[(preds["scheme"] == "all_prior") & (preds["variant"] == "strict")
                  & (preds["feature_set"] == "combined") & (preds["scaling"] == "rank")]
-    evaluate.bootstrap(head).to_csv(tables / "metrics_ci.csv", index=False)
+    if not args.quick:                         # confidence intervals: a third of the smoke run's time
+        evaluate.bootstrap(head).to_csv(tables / "metrics_ci.csv", index=False)
     print(f"metrics written  {time.time() - t0:.0f}s")
 
     trends.yearly().to_csv(tables / "q1_yearly.csv", index=False)

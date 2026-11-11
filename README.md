@@ -44,7 +44,7 @@ trends.period_tests()                        # question 1: tests across the four
 | `figures` | Report figures from `reports/tables/` |
 | `synth` | Synthetic dataset in the real format, for tests |
 
-Plan: `docs/SPEC.md`. Why each technique was chosen: `docs/DECISIONS.md`. Result tables: `reports/tables/`. Figures: `reports/figures/`.
+Result tables: `reports/tables/`. Figures: `reports/figures/`.
 
 ## Layout
 
@@ -56,11 +56,10 @@ ml-proj/
 │   └── processed/          model-ready: features_<checkpoint>.parquet, targets.parquet
 ├── mappings/             hand-edited CSVs (event name → action). In git, reviewed in PRs
 ├── src/tcs/              shared code (see Pipeline)
-├── docs/                 SPEC.md, DECISIONS.md
 ├── notebooks/
 │   ├── 00_tutorial.ipynb             start here: project structure and data operations
 │   ├── 00_template_load_data.ipynb   copy this to start a new notebook
-│   ├── run_pipeline.ipynb            runs scripts/run_all.py on Colab or locally and shows the results
+│   ├── run_pipeline.ipynb            shows the last full run's results; optional tests and smoke run
 │   ├── ishvinder/ cris/ shuji/ karthik/   personal notebooks: only the owner edits these
 │   └── q1_trends.ipynb, q2_models.ipynb, ...   final notebooks behind the report (added later)
 ├── reports/tables/       metric and trend tables written by run_all.py (aggregates only)
@@ -110,10 +109,10 @@ Format rules:
    `--dry-run` lists the changes without copying, `--all` copies every file, and `python3 scripts/snapshot.py src`
    looks only inside `src/`. Notebooks are copied without outputs. The first run copies everything.
 
-To run the whole pipeline on Colab, `MyDrive/ml-proj/` needs `src/`, `scripts/`, `mappings/`, `tests/`,
-`reports/findings.md` and `tcs_dataset/`. Open `notebooks/run_pipeline.ipynb` and run all cells: tests first,
-then a quick run (43 minutes on Colab's free runtime, 4 on a laptop; output in `reports/quick/`). `QUICK = False`
-runs everything and rewrites `reports/`: about 2 hours on Colab, so run the full pipeline on a laptop. Student-level outputs go to `MyDrive/tcs_work/`, outside the shared folder.
+`notebooks/run_pipeline.ipynb` shows the last full run's results from `reports/` in seconds. With `RUN = True` it
+also runs the tests (2 minutes on Colab) and a smoke run of 3 models (`run_all.py --quick`, 20 seconds on a laptop,
+output in `reports/quick/`). Full runs belong on a laptop: about 10 minutes there, about 2 hours on Colab's free
+runtime. Student-level outputs go to `MyDrive/tcs_work/`, outside the shared folder.
 
 Sharing with teammates: share the `ml-proj` Drive folder; each person adds a shortcut to it in My Drive.
 Drive keeps no merge history, so two people editing the same `src/tcs` file overwrite each other. Agree who edits what.
