@@ -1,0 +1,166 @@
+component,event_name,action
+Accessibility toolkit,Accessibility report viewed,teacher_monitor
+Activity report,Activity report viewed,teacher_monitor
+Activity report,Outline report viewed,teacher_monitor
+Assignment,A submission has been submitted.,submit
+Assignment,All the submissions are being downloaded.,teacher_monitor
+Assignment,Batch set workflow state viewed.,teacher_monitor
+Assignment,Course module instance list viewed,view
+Assignment,Course module viewed,view
+Assignment,Feedback viewed,feedback_view
+Assignment,Grading form viewed,teacher_monitor
+Assignment,Grading table viewed,teacher_monitor
+Assignment,Remove submission confirmation viewed.,work
+Assignment,Submission form viewed.,work
+Assignment,Submission removed.,work
+Assignment,Submission viewed.,teacher_monitor
+Assignment,The state of the workflow has been updated.,teacher_grade
+Assignment,The status of the submission has been updated.,duplicate
+Assignment,The status of the submission has been viewed.,view
+Assignment,The submission has been graded.,teacher_grade
+Assignment,The submissions have been locked for a user.,teacher_grade
+BigBlueButton,BigBlueButton activity viewed,view
+BigBlueButton,BigBlueButton session created,join_live
+BigBlueButton,BigBlueButton session joined,join_live
+BigBlueButton,BigBlueButtonBN meeting left,join_live
+BigBlueButton,Course module viewed,view
+BigBlueButton,Recording deleted,teacher_edit
+BigBlueButton,Recording published,teacher_edit
+BigBlueButton,Recording unpublished,teacher_edit
+BigBlueButton,Recording viewed,watch_recording
+BigBlueButton,Session forcibly ended,teacher_edit
+BigBlueButtonBN,BigBlueButtonBN activity viewed,view
+BigBlueButtonBN,BigBlueButtonBN meeting created,join_live
+BigBlueButtonBN,BigBlueButtonBN meeting forcibly ended,teacher_edit
+BigBlueButtonBN,BigBlueButtonBN meeting joined,join_live
+BigBlueButtonBN,BigBlueButtonBN meeting left,join_live
+BigBlueButtonBN,Recording deleted,teacher_edit
+BigBlueButtonBN,Recording viewed,watch_recording
+Choice,Choice answer added,submit
+Choice,Choice answer deleted,view
+Choice,Choice report viewed,teacher_monitor
+Choice,Course module instance list viewed,view
+Choice,Course module viewed,view
+Dates,Dates report viewed,teacher_monitor
+Excel spreadsheet,XLS grade exported,teacher_monitor
+Feedback,Course module instance list viewed,view
+Feedback,Course module viewed,view
+Feedback,Response deleted,teacher_edit
+Feedback,Response submitted,submit
+File,Course module viewed,view
+File submissions,A file has been uploaded.,duplicate
+File submissions,Submission created.,duplicate
+File submissions,Submission updated.,duplicate
+Folder,Course module viewed,teacher_edit
+Folder,Folder updated,teacher_edit
+Folder,Zip archive of folder downloaded,teacher_edit
+Forum,Course module instance list viewed,view
+Forum,Course module viewed,view
+Forum,Course searched,view
+Forum,Discussion created,post
+Forum,Discussion deleted,teacher_edit
+Forum,Discussion subscription deleted,view
+Forum,Discussion updated,view
+Forum,Enrolment instance created,teacher_edit
+Forum,Enrolment instance deleted,system
+Forum,Post created,post
+Forum,Post deleted,view
+Forum,Post updated,post
+Forum,Some content has been posted.,post
+Forum,User list viewed,view
+Forum,User report viewed,view
+Forum summary report,Forum summary report viewed,teacher_monitor
+Grade history,Grade history report viewed,teacher_monitor
+Grader report,Grader report viewed,teacher_monitor
+Link checker,Event report viewed,teacher_monitor
+Live logs,Live log report viewed,teacher_monitor
+Logs,Log report viewed,teacher_monitor
+Logs,User log report viewed,teacher_monitor
+Online text submissions,An online text has been uploaded.,duplicate
+Online text submissions,Submission created.,duplicate
+Online text submissions,Submission updated.,duplicate
+OpenDocument spreadsheet,OpenDocument grade exported,teacher_monitor
+Overview report,Grade overview report viewed,grade_view
+Page,Course module viewed,teacher_edit
+Quiz,Course module instance list viewed,view
+Quiz,Course module viewed,view
+Quiz,Page break created,teacher_edit
+Quiz,Page break deleted,teacher_edit
+Quiz,Question manually graded,teacher_grade
+Quiz,Quiz attempt deleted,teacher_edit
+Quiz,Quiz attempt preview started,teacher_monitor
+Quiz,Quiz attempt regraded,teacher_grade
+Quiz,Quiz attempt reviewed,feedback_view
+Quiz,Quiz attempt started,work
+Quiz,Quiz attempt submitted,submit
+Quiz,Quiz attempt summary viewed,work
+Quiz,Quiz attempt updated,system
+Quiz,Quiz attempt viewed,work
+Quiz,Quiz edit page viewed,teacher_monitor
+Quiz,Quiz grade updated,teacher_grade
+Quiz,Quiz override created,teacher_edit
+Quiz,Quiz override deleted,teacher_edit
+Quiz,Quiz override updated,teacher_edit
+Quiz,Quiz re-paginated,teacher_edit
+Quiz,Quiz report viewed,teacher_monitor
+Quiz,Slot created,teacher_edit
+Quiz,Slot deleted,teacher_edit
+Quiz,Slot mark updated,teacher_grade
+Quiz,Slot moved,teacher_edit
+Recycle bin,Grade item created,teacher_edit
+Single view,Grade single view report viewed.,teacher_monitor
+Statistics,Statistics report viewed,teacher_monitor
+Statistics,User statistics report viewed,teacher_monitor
+Submission comments,Comment created,post
+Submission comments,Comment deleted,view
+System,Calendar event created,teacher_edit
+System,Calendar event deleted,teacher_edit
+System,Calendar event updated,teacher_edit
+System,Course activity completion updated,system
+System,Course copy created,teacher_edit
+System,Course module created,teacher_edit
+System,Course module deleted,teacher_edit
+System,Course module instance list viewed,view
+System,Course module updated,teacher_edit
+System,Course reset ended,teacher_edit
+System,Course reset started,teacher_edit
+System,Course section created,teacher_edit
+System,Course section updated,teacher_edit
+System,Course updated,teacher_edit
+System,Course user report viewed,grade_view
+System,Course viewed,view
+System,Enrolment instance updated,teacher_edit
+System,Grade deleted,teacher_grade
+System,Grade item created,teacher_edit
+System,Grade item deleted,teacher_edit
+System,Grade item updated,system
+System,Grade letter updated,teacher_edit
+System,Group deleted,teacher_edit
+System,Group member added,teacher_edit
+System,Group member removed,teacher_edit
+System,Grouping deleted,teacher_edit
+System,Question category created,teacher_edit
+System,Question category deleted,teacher_edit
+System,Question category moved,teacher_edit
+System,Question category updated,teacher_edit
+System,Question category viewed,teacher_monitor
+System,Question created,teacher_edit
+System,Question deleted,teacher_edit
+System,Question moved,teacher_edit
+System,Question updated,teacher_edit
+System,Question viewed,teacher_monitor
+System,Role assigned,teacher_edit
+System,Role unassigned,teacher_edit
+System,Tag added,teacher_edit
+System,User enrolled in course,teacher_edit
+System,User enrolment updated,teacher_edit
+System,User graded,system
+System,User list viewed,view
+System,User profile viewed,view
+System,User unenrolled from course,teacher_edit
+URL,Course module viewed,view
+UT custom functions,Quiz submitted automatically,submit
+User report,Grade outcomes report viewed,teacher_monitor
+User report,Grade user report viewed,grade_view
+User tours,Tour ended,teacher_edit
+User tours,Tour started,teacher_edit

@@ -1,0 +1,23 @@
+# Student data: never commit (pseudonymised, but still not ours to publish)
+tcs_dataset/
+data/
+*.parquet
+*.zip
+
+# Team docs live in Google Drive
+*.docx
+*.pdf
+
+# Python / tooling
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+# Snapshots made by scripts/snapshot.py for uploading to Drive
+uploads/
+
+# Smoke-test output of run_all.py --quick
+reports/quick/

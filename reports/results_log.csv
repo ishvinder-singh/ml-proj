@@ -1,0 +1,2 @@
+date,change,model,mae_early,mae_pre_midterm,mae_post_midterm,mae_pre_final,auc_pre_midterm,recall_pre_midterm,within1_pre_midterm
+2026-11-11,"Ensemble of hurdle, random forest and LightGBM; at-risk flag by cohort share; drift analysis",ensemble_hurdle,16.52,14.34,11.55,9.44,0.88,0.687,0.74

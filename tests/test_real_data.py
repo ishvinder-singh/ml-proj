@@ -1,0 +1,57 @@
+"""Checks on the real dataset. Skipped when it is not present."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from tcs import checkpoints, clean, features, homework, load, paths, targets
+
+try:
+    paths.data_dir()
+except FileNotFoundError:
+    pytest.skip("tcs_dataset not found (set TCS_DATA_DIR)", allow_module_level=True)
+
+
+def test_every_event_is_mapped():
+    ev = clean.events()
+    assert len(ev) == 972_372
+    assert ev["action"].notna().all() and ev["category"].notna().all()
+
+
+def test_target_counts_match_the_proposal():
+    t = targets.table()
+    assert len(t) == 843 and t["at_risk"].sum() == 127 and t["dropout"].sum() == 65
+    assert 2020 not in set(t["year"])
+    assert t.loc[t["dropout"], "score"].max() < targets.HURDLE_SCORE
+
+
+def test_cutoffs_are_ordered_in_every_year():
+    c = checkpoints.table()
+    assert sorted(c.index) == paths.YEARS
+    for a, b in zip(checkpoints.ALL, checkpoints.ALL[1:]):
+        assert (c[a] < c[b]).all(), (a, b)
+
+
+def test_feature_table_covers_the_whole_roster():
+    X = features.build("pre_midterm")
+    assert len(X) == 945 and not X.isna().any().any()
+
+
+def test_homework_scores_match_the_grades_file():
+    hw = homework.table()
+    g = load.grades()
+    cols = [c for c in g.columns if c.startswith("homework")]
+    pairs = sum(g[[f"homework_{n:02d}_eng", f"homework_{n:02d}_est"]].notna().any(axis=1).sum() for n in range(1, 13))
+    assert hw["score"].notna().sum() == pairs
+    assert hw.loc[hw["score"].notna(), "known_at"].notna().all()
+    assert len(cols) == 24
+
+
+def test_course_score_is_the_documented_formula_in_2023():
+    # 2023 has no bonus and reproduces exactly: 0.4 midterm + 0.4 final + homework sum / 60.
+    g = load.grades(2023)
+    t = targets.table().query("year == 2023").set_index("actor_id")
+    hw = homework.table().query("year == 2023").groupby("actor_id")["score"].sum()
+    formula = 0.4 * t["midterm_best"].fillna(0) + 0.4 * t["final_best"].fillna(0) + hw.reindex(t.index).fillna(0) / 60
+    have = g.set_index("actor_id")["course_numeric_grade"].dropna()
+    assert np.allclose(formula.loc[have.index], have, atol=0.02)
