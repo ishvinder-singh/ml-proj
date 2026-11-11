@@ -16,7 +16,7 @@ Every table has an integer `year` column. All timestamps are timezone-aware `Eur
 
 ```bash
 uv run python scripts/run_all.py     # raw dataset -> features, predictions, tables, figures (about 10 min)
-uv run pytest                        # 97 tests; the real-data ones skip when the dataset is absent
+uv run pytest                        # 100 tests; the real-data ones skip when the dataset is absent
 ```
 
 ```python
@@ -61,7 +61,7 @@ ml-proj/
 │   ├── 00_tutorial.ipynb             start here: project structure and data operations
 │   ├── 00_template_load_data.ipynb   copy this to start a new notebook
 │   ├── run_pipeline.ipynb            runs scripts/run_all.py on Colab or locally and shows the results
-│   ├── ishvinder/ otto/ shuji/ karthik/   personal notebooks: only the owner edits these
+│   ├── ishvinder/ cris/ shuji/ karthik/   personal notebooks: only the owner edits these
 │   └── q1_trends.ipynb, q2_models.ipynb, ...   final notebooks behind the report (added later)
 ├── reports/tables/       metric and trend tables written by run_all.py (aggregates only)
 ├── reports/figures/      plots that go into the report and slides
@@ -120,12 +120,16 @@ Drive keeps no merge history, so two people editing the same `src/tcs` file over
 
 ## Colab with git (default; once per person)
 
-1. Put `tcs_dataset/` in Drive: `MyDrive/tcs_dataset` or `MyDrive/<folder>/tcs_dataset`. A shared folder works
-   through *Add shortcut to Drive* placed in My Drive.
+1. Put `tcs_dataset/` in Drive: `MyDrive/tcs_dataset` or `MyDrive/<folder>/tcs_dataset`. Colab sees only My Drive,
+   so for the team's shared folder: *Shared with me → Machine Learning Project →* right-click `ml-project` *→ Organize
+   → Add shortcut → My Drive*. A shortcut to `Machine Learning Project` puts the dataset two levels down, where the
+   code does not look.
 2. Create a GitHub fine-grained token: *Settings → Developer settings → Fine-grained tokens*, repository access
    to this repo only, permission *Contents: Read-only*. In Colab, open the key icon (Secrets), add it as
    `GITHUB_TOKEN`, and turn on notebook access.
-3. Open a notebook with *File → Open notebook → GitHub*. The first cell (`CODE_SOURCE = "github"`) mounts Drive,
+3. Open a notebook with *File → Upload notebook* (it is saved to `MyDrive/Colab Notebooks/`). *File → Open notebook
+   → GitHub* also works but asks to authorize Colab with read and write access to all your private repos.
+   The first cell (`CODE_SOURCE = "github"`) mounts Drive,
    clones the repo into `/content/ml-proj` on the first run, and on every run fetches and moves to the latest
    commit of `BRANCH`. `BRANCH = "main"` is the reviewed code; set a working branch such as `"dev-ish"` to test it.
    Edits made to the clone inside Colab are discarded on the next run: change code locally and push.
