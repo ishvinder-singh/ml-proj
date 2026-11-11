@@ -16,7 +16,7 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 
-# Snapshots made by scripts/snapshot.py for uploading to Drive
+# Old Drive upload snapshots, local only
 uploads/
 
 # Smoke-test output of run_all.py --quick

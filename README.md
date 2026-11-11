@@ -67,8 +67,7 @@ ml-proj/
 ├── reports/results.html  shareable results page: scripts/results_page.py --log "what changed" after each iteration
 ├── reports/findings.md   the page's findings text, edited by hand each iteration
 ├── reports/results_log.csv  one row of headline numbers per logged iteration
-├── scripts/snapshot.py   copies changed files into uploads/<date_time>/ for uploading to Drive
-├── uploads/              those snapshots, NOT in git
+├── scripts/sync_drive.py pulls main into the team Drive folder (needs Google Drive for desktop)
 └── tests/                pytest; later also synthetic-data fixtures
 ```
 
@@ -94,46 +93,32 @@ Format rules:
 5. `uv run pytest`. All tests pass means your copy of the data is complete.
 6. Open notebooks in VS Code or `uv run jupyter lab`, using the `.venv` kernel.
 
-## Colab without git (fallback: set `CODE_SOURCE = "drive"`)
+## Colab (code from the team Drive folder)
 
-1. In Google Drive, create `MyDrive/ml-proj/` and upload `src/` (the whole folder) and `tcs_dataset/` into it.
-   Leave out `.venv/`, which is large and Colab doesn't need it.
-2. Upload a notebook (e.g. `notebooks/00_template_load_data.ipynb`) and open it with Colab.
-   Set `CODE_SOURCE = "drive"` in the first cell, so it mounts Drive and imports `tcs` from `MyDrive/ml-proj/src`.
-3. After changing code locally, run `python3 scripts/snapshot.py`. It copies every file that changed since the
-   last snapshot into `uploads/<date_time>/`, keeping folder paths, and `CHANGES.txt` there says which Drive
-   folder each file goes to. Upload the files into those folders (Drive asks to replace them; say yes).
-   Upload files, not folders: Drive does not merge folders, it makes a second one with the same name.
-   Then re-run your cell. `%autoreload` picks up the change. If it doesn't, use *Runtime → Restart session*.
+The team folder on Drive (*Shared with me → Machine Learning Project → ml-project*) is a copy of `main`: code,
+notebooks and reports, next to `tcs_dataset/`. After each merge into `main`, Ishvinder runs
+`python3 scripts/sync_drive.py`, which pulls `main` into it through Google Drive for desktop.
 
-   `--dry-run` lists the changes without copying, `--all` copies every file, and `python3 scripts/snapshot.py src`
-   looks only inside `src/`. Notebooks are copied without outputs. The first run copies everything.
+Once per person:
+1. In Drive: *Shared with me → Machine Learning Project →* right-click `ml-project` *→ Organize → Add shortcut →
+   My Drive*. Colab sees only My Drive, and a shortcut to `Machine Learning Project` puts the folder a level too deep.
+2. Open a notebook from `ml-project/notebooks/` with Colab and run the first cell. With `CODE_SOURCE = "drive"` it
+   mounts Drive (tick *Select all* on Google's permission screen) and imports `tcs` from `MyDrive/ml-project/src`.
+
+Change code through git, not on Drive: a tracked file edited on Drive (`src/`, `scripts/`, the shared notebooks)
+stops the next sync. Outputs Colab saves into a notebook do not count. Your own notebooks go in your folder under
+`notebooks/`; the sync leaves files git does not track alone. Colab's *File → Upload notebook* saves to
+`MyDrive/Colab Notebooks/`, which the team cannot see, so move uploads into `ml-project/notebooks/`.
 
 `notebooks/run_pipeline.ipynb` shows the last full run's results from `reports/` in seconds. With `RUN = True` it
 also runs the tests (2 minutes on Colab) and a smoke run of 3 models (`run_all.py --quick`, 20 seconds on a laptop,
 output in `reports/quick/`). Full runs belong on a laptop: about 10 minutes there, about 2 hours on Colab's free
 runtime. Student-level outputs go to `MyDrive/tcs_work/`, outside the shared folder.
 
-Sharing with teammates: share the `ml-proj` Drive folder; each person adds a shortcut to it in My Drive.
-Drive keeps no merge history, so two people editing the same `src/tcs` file overwrite each other. Agree who edits what.
-
-## Colab with git (default; once per person)
-
-1. Put `tcs_dataset/` in Drive: `MyDrive/tcs_dataset` or `MyDrive/<folder>/tcs_dataset`. Colab sees only My Drive,
-   so for the team's shared folder: *Shared with me → Machine Learning Project →* right-click `ml-project` *→ Organize
-   → Add shortcut → My Drive*. A shortcut to `Machine Learning Project` puts the dataset two levels down, where the
-   code does not look.
-2. Create a GitHub fine-grained token: *Settings → Developer settings → Fine-grained tokens*, repository access
-   to this repo only, permission *Contents: Read-only*. In Colab, open the key icon (Secrets), add it as
-   `GITHUB_TOKEN`, and turn on notebook access.
-3. Open a notebook with *File → Upload notebook* (it is saved to `MyDrive/Colab Notebooks/`). *File → Open notebook
-   → GitHub* also works but asks to authorize Colab with read and write access to all your private repos.
-   The first cell (`CODE_SOURCE = "github"`) mounts Drive,
-   clones the repo into `/content/ml-proj` on the first run, and on every run fetches and moves to the latest
-   commit of `BRANCH`. `BRANCH = "main"` is the reviewed code; set a working branch such as `"dev-ish"` to test it.
-   Edits made to the clone inside Colab are discarded on the next run: change code locally and push.
-4. Colab commits skip the nbstripout filter. Before *File → Save a copy in GitHub*, turn on
-   *Edit → Notebook settings → Omit code cell output when saving*.
+To run another branch, such as `dev-ish`, set `CODE_SOURCE = "github"` and `BRANCH`. This needs access to the repo
+and a fine-grained GitHub token (this repo only, *Contents: Read-only*) saved in Colab's Secrets (key icon) as
+`GITHUB_TOKEN`, with notebook access on. The cell clones into `/content/ml-proj` and on every run moves to the latest
+commit of `BRANCH`; edits made in that clone are discarded.
 
 Colab is for the GRU/GPU work and for anyone without a local setup. Laptops handle everything else.
 
