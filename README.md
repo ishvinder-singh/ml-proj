@@ -67,7 +67,7 @@ ml-proj/
 ├── reports/results.html  shareable results page: scripts/results_page.py --log "what changed" after each iteration
 ├── reports/findings.md   the page's findings text, edited by hand each iteration
 ├── reports/results_log.csv  one row of headline numbers per logged iteration
-├── scripts/sync_drive.py pulls main into the team Drive folder (needs Google Drive for desktop)
+├── scripts/sync_drive.py pulls main into the team Drive folder (needs rclone)
 └── tests/                pytest; later also synthetic-data fixtures
 ```
 
@@ -97,7 +97,7 @@ Format rules:
 
 The team folder on Drive (*Shared with me → Machine Learning Project → ml-project*) is a copy of `main`: code,
 notebooks and reports, next to `tcs_dataset/`. After each merge into `main`, Ishvinder runs
-`python3 scripts/sync_drive.py`, which pulls `main` into it through Google Drive for desktop.
+`python3 scripts/sync_drive.py`, which pulls `main` into it with rclone (setup: the script's docstring).
 
 Once per person:
 1. In Drive: *Shared with me → Machine Learning Project →* right-click `ml-project` *→ Organize → Add shortcut →
