@@ -127,6 +127,7 @@ point. AUC ≥ 0.85 → 0.88, hit. Recall ≥ 0.70 at precision ≥ 0.40 → 0.6
 | 2026-11-11 | `notebooks/run_pipeline.ipynb` | Colab runner: template setup cell, package and file checks, tests, `run_all.py`, headline table and figures. `run_all.py --quick` now writes to `reports/quick/` (gitignored) so it cannot replace a full run's results; figures skip the offset chart when its model has no in-cohort run |
 | 2026-11-11 | notebooks, `README.md` | Git setup: one shared setup cell in every notebook, default `CODE_SOURCE = "github"`, fetch and switch to `BRANCH` on every run |
 | 2026-11-11 | `notebooks/cris/`, `README.md` | `otto/` renamed to `cris/` to match the team. README: Drive shortcut to `ml-project` for Colab; open notebooks by upload, which avoids granting Colab access to all private repos |
+| 2026-11-11 | notebooks (setup cell) | Token from the Colab secret is stripped (a pasted secret carried 2 whitespace characters and broke the clone URL); a failed clone shows git's error with the token replaced by `<token>` |
 | 2026-11-11 | tests | 100: leakage (post-cutoff events, scores and submissions change nothing), split order, planted signal, table rules, ensemble, flagging share, offset split, real-data counts |
 
 ## Open
