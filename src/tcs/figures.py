@@ -19,7 +19,9 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100")
+from .report import MODELS  # noqa: E402  (report does not import this module)
+
+SERIES =("#2a78d6", "#eb6834", "#1baf7a", "#eda100")
 SURFACE, INK, INK_2, MUTED, BASELINE, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#898781", "#c3c2b7", "#ecebe7"
 CHECKPOINT_LABELS = {"early": "2nd homework\ndeadline", "pre_midterm": "Before\nmidterm",
                      "post_midterm": "Midterm\ngraded", "pre_final": "Before\nfinal"}
@@ -113,12 +115,33 @@ def _headline(m: pd.DataFrame) -> pd.DataFrame:
     return m[(m["variant"] == "strict") & (m["target"] == "score") & (m["scaling"] == "rank")]
 
 
+def _label(model: str) -> str:
+    return "Ensemble" if model.startswith("ensemble") else MODELS.get(model, model)
+
+
+def error_title(mae) -> str:
+    """Title from the plotted errors, so it matches whichever run drew the figure."""
+    first, last = mae[0], mae[-1]
+    return f"Error {'falls' if last < first else 'rises'} from {first:.1f} to {last:.1f} points as the course goes on"
+
+
+def offset_title(d: pd.DataFrame) -> str:
+    """Names the (at most two) test years predicted furthest too high before the midterm."""
+    top = d[(d["checkpoint"] == "pre_midterm") & (d["offset"] > 0)].nlargest(2, "offset").sort_values("year")
+    if top.empty:
+        return "No test year was predicted too high before the midterm"
+    lo, hi = round(top["offset"].min()), round(top["offset"].max())
+    years = " and ".join(str(y) for y in top["year"])
+    return (f"{years} {'were' if len(top) > 1 else 'was'} predicted {lo if lo == hi else f'{lo}–{hi}'} "
+            f"points too high before the midterm")
+
+
 def mae_by_checkpoint(tables: Path, out: Path, best: str) -> Path:
     m = _headline(pd.read_csv(tables / "metrics_mean.csv"))
     pick = lambda model, scheme="all_prior": (m[(m["model"] == model) & (m["scheme"] == scheme)  # noqa: E731
                                              & (m["feature_set"] == "combined")].set_index("checkpoint")["mae"]
                                              .reindex(CHECKPOINTS).to_numpy())
-    series = {"Training-mean baseline": pick("mean"), "Ridge": pick("ridge"), "Ensemble": pick(best)}
+    series = {"Training-mean baseline": pick("mean"), "Ridge": pick("ridge"), _label(best): pick(best)}
     ceiling = pick(best, "in_cohort")
     if not np.isnan(ceiling).all():
         series["Trained on the test cohort only (5-fold)"] = ceiling
@@ -128,7 +151,7 @@ def mae_by_checkpoint(tables: Path, out: Path, best: str) -> Path:
     _lines(ax, x, series, [CHECKPOINT_LABELS[c] for c in CHECKPOINTS], fmt="{:.1f}")
     ax.set_ylabel("Mean absolute error (score points)")
     ax.set_xlim(-0.3, len(x) - 0.3)
-    return _finish(fig, ax, "Error falls from 16.5 to 9.4 points as the course goes on",
+    return _finish(fig, ax, error_title(pick(best)),
                    "MAE on test cohorts 2022–2026, trained on all earlier cohorts. One letter grade = 10 points",
                    out / "q2_mae_by_checkpoint.png")
 
@@ -146,7 +169,7 @@ def at_risk_auc(tables: Path, out: Path, best: str) -> Path:
     ax.set_ylabel("ROC AUC")
     ax.set_xlim(-0.3, len(x) - 0.3)
     return _finish(fig, ax, "Dropouts are easy to spot early; students who stay and fail are not",
-                   "Ensemble ROC AUC on test cohorts 2022–2026 (0.5 = chance)", out / "q2_at_risk_auc.png")
+                   f"{_label(best)} ROC AUC on test cohorts 2022–2026 (0.5 = chance)", out / "q2_at_risk_auc.png")
 
 
 def feature_sets(tables: Path, out: Path, best: str) -> Path:
@@ -162,7 +185,7 @@ def feature_sets(tables: Path, out: Path, best: str) -> Path:
     ax.set_ylabel("MAE reduction vs training mean (%)")
     ax.set_xlim(-0.3, len(x) - 0.3)
     return _finish(fig, ax, "Clicks add little once homework scores are known",
-                   "Ensemble, test cohorts 2022–2026", out / "q2_feature_sets.png")
+                   f"{_label(best)}, test cohorts 2022–2026", out / "q2_feature_sets.png")
 
 
 def cohort_offset(tables: Path, out: Path, best: str) -> Path:
@@ -187,8 +210,8 @@ def cohort_offset(tables: Path, out: Path, best: str) -> Path:
     ax.tick_params(axis="x", pad=8)
     ax.set_ylabel("Mean (predicted − true) score")
     ax.legend(loc="upper left", bbox_to_anchor=(0, -0.12), ncol=2)
-    return _finish(fig, ax, "2023 and 2025 were predicted 11–13 points too high before the midterm",
-                   "Whole-cohort offset of the ensemble. The midterm score removes it for 2025, not for 2023",
+    return _finish(fig, ax, offset_title(d),
+                   f"{_label(best)}: whole-cohort offset, the mean predicted minus true score per test year",
                    out / "q3_cohort_offset.png")
 
 

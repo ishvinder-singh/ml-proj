@@ -16,7 +16,7 @@ Every table has an integer `year` column. All timestamps are timezone-aware `Eur
 
 ```bash
 uv run python scripts/run_all.py     # raw dataset -> features, predictions, tables, figures (about 10 min)
-uv run pytest                        # 100 tests; the real-data ones skip when the dataset is absent
+uv run pytest                        # 103 tests; the real-data ones skip when the dataset is absent
 ```
 
 ```python
@@ -112,8 +112,8 @@ Format rules:
 
 To run the whole pipeline on Colab, `MyDrive/ml-proj/` needs `src/`, `scripts/`, `mappings/`, `tests/`,
 `reports/findings.md` and `tcs_dataset/`. Open `notebooks/run_pipeline.ipynb` and run all cells: tests first,
-then a quick run (about 10 minutes, output in `reports/quick/`). Set `QUICK = False` for the full run
-(30–40 minutes), which rewrites `reports/`. Student-level outputs go to `MyDrive/tcs_work/`, outside the shared folder.
+then a quick run (43 minutes on Colab's free runtime, 4 on a laptop; output in `reports/quick/`). `QUICK = False`
+runs everything and rewrites `reports/`: about 2 hours on Colab, so run the full pipeline on a laptop. Student-level outputs go to `MyDrive/tcs_work/`, outside the shared folder.
 
 Sharing with teammates: share the `ml-proj` Drive folder; each person adds a shortcut to it in My Drive.
 Drive keeps no merge history, so two people editing the same `src/tcs` file overwrite each other. Agree who edits what.

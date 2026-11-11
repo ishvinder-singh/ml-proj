@@ -129,7 +129,9 @@ point. AUC ≥ 0.85 → 0.88, hit. Recall ≥ 0.70 at precision ≥ 0.40 → 0.6
 | 2026-11-11 | `notebooks/cris/`, `README.md` | `otto/` renamed to `cris/` to match the team. README: Drive shortcut to `ml-project` for Colab; open notebooks by upload, which avoids granting Colab access to all private repos |
 | 2026-11-11 | notebooks (setup cell) | Token from the Colab secret is stripped (a pasted secret carried 2 whitespace characters and broke the clone URL); a failed clone shows git's error with the token replaced by `<token>` |
 | 2026-11-11 | `load`, `run_pipeline.ipynb` | First Colab run (Python 3.13, pandas 2.2.3): 100 tests pass in 130 s. `str.startswith(na=False)` replaces a `fillna` that raised a pandas FutureWarning |
-| 2026-11-11 | tests | 100: leakage (post-cutoff events, scores and submissions change nothing), split order, planted signal, table rules, ensemble, flagging share, offset split, real-data counts |
+| 2026-11-12 | `figures` | Titles and model labels come from the plotted numbers and the `best` model, not typed text. The quick run's figures said "Ensemble" and "16.5 to 9.4" while showing the hurdle (16.8 to 10.2) |
+| 2026-11-12 | `run_pipeline.ipynb`, `README.md` | Colab quick run measured end to end: 43 min on the free runtime (2 vCPUs on one core) vs 4 min on a laptop; headline numbers match the laptop's except pre-final MAE (10.28 vs 10.21, library versions). Full runs stay on laptops (about 2 hours on Colab) |
+| 2026-11-12 | tests | 103: leakage (post-cutoff events, scores and submissions change nothing), split order, planted signal, table rules, ensemble, flagging share, offset split, figure titles, real-data counts |
 
 ## Open
 
