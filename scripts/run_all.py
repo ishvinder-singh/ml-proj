@@ -3,7 +3,7 @@
     uv run python scripts/run_all.py            # everything: 10 minutes on 8 cores
     uv run python scripts/run_all.py --quick    # smoke test: mean, ridge and hurdle, 12 configurations
 
-Writes (on Colab, data/ is MyDrive/tcs_work; see paths.work_dir)
+Writes (with Google Drive mounted, data/ is MyDrive/tcs_work; see paths.work_dir)
     data/processed/   features_<checkpoint>.parquet, targets.parquet, homework.parquet   (student rows, not in git)
     data/results/     predictions.parquet                                                (student rows, not in git)
     reports/tables/   *.csv, aggregates only: safe to share and to commit

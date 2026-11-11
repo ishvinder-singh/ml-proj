@@ -53,7 +53,7 @@ def data_dir() -> Path:
 def work_dir() -> Path:
     """Where we write generated tables (interim/processed). Never inside the raw dataset.
 
-    Locally: `<repo>/data`. On Colab: `MyDrive/tcs_work`, so files survive a runtime reset.
+    Locally and on Colab: `<repo>/data`. With Google Drive mounted: `MyDrive/tcs_work`, so files survive a runtime reset.
     Override with `TCS_WORK_DIR`.
     """
     if env := os.environ.get("TCS_WORK_DIR", "").strip():
