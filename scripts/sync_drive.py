@@ -70,8 +70,7 @@ def main() -> None:
 
     on_drive = {}                                  # path -> md5, files only
     for line in run("rclone", "md5sum", dest, "--exclude", KEEP).decode().splitlines():
-        md5, path = line.split("  ", 1)
-        on_drive[path] = md5
+        on_drive[line[34:]] = line[:32].strip()    # 32-char hash, blank for Google Docs; two spaces; path
 
     if last_sha:
         old = tree(last_sha)
