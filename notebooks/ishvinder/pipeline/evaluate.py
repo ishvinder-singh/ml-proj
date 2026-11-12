@@ -102,6 +102,36 @@ def _tuned_threshold(est, Xtr: pd.DataFrame, ytr, risk_tr: np.ndarray, is_classi
     return _recall_threshold(oof, risk_tr), share
 
 
+def _in_cohort(make, test: pd.DataFrame, cols: list[str], label: str, is_clf: bool) -> dict:
+    """Out-of-fold predictions inside the test cohort, averaged over repeated stratified folds."""
+    y = test[label].to_numpy(dtype=float)
+    strat = test["at_risk"].astype(int).to_numpy()
+    preds, risks = [], []
+    for rep in range(IN_COHORT_REPEATS):
+        p, r = np.full(len(test), np.nan), np.full(len(test), np.nan)
+        for a, b in StratifiedKFold(IN_COHORT_FOLDS, shuffle=True, random_state=rep).split(test, strat):
+            est = make().fit(test.iloc[a][cols], y[a])
+            p[b], r[b] = _risk_and_score(est, test.iloc[b][cols], is_clf)
+        preds.append(p)
+        risks.append(r)
+    # No training cohorts, so no training mean to compare with.
+    return {"pred": np.mean(preds, axis=0), "risk": np.mean(risks, axis=0),
+            "n_train": int(len(test) * (IN_COHORT_FOLDS - 1) / IN_COHORT_FOLDS)}
+
+
+def _from_earlier(make, train: pd.DataFrame, test: pd.DataFrame, cols: list[str], label: str, target: str,
+                  is_clf: bool) -> dict:
+    """Predictions from a model fitted on earlier cohorts, with the operating point tuned on them."""
+    _check_split(train, int(test["year"].iloc[0]))
+    ytr = train[label].to_numpy(dtype=float)
+    est = make().fit(train[cols], ytr)
+    pred, risk = _risk_and_score(est, test[cols], is_clf)
+    threshold, flag_share = _tuned_threshold(est, train[cols], ytr, train["at_risk"].to_numpy(), is_clf)
+    return {"pred": pred, "risk": risk, "p_low": est.predict_low(test[cols]) if hasattr(est, "predict_low") else np.nan,
+            "base_pred": train[target].mean(), "threshold": threshold, "flag_share": flag_share,
+            "n_train": len(train)}
+
+
 def run(model: str, X: pd.DataFrame, T: pd.DataFrame, *, target: str = "score", scheme: str = "all_prior",
         feature_set: str = "combined", scaling: str = "rank", test_years=TEST_YEARS,
         estimator=None) -> pd.DataFrame:
@@ -123,39 +153,17 @@ def run(model: str, X: pd.DataFrame, T: pd.DataFrame, *, target: str = "score", 
         test = data[data["year"] == year]
         if test.empty:
             continue
-        pred = np.full(len(test), np.nan)
-        risk = np.full(len(test), np.nan)
-        p_low = np.full(len(test), np.nan)
-        threshold, flag_share = np.nan, np.nan
         if scheme == "in_cohort":
-            y = test[label].to_numpy(dtype=float)
-            strat = test["at_risk"].astype(int).to_numpy()
-            preds, risks = [], []
-            for rep in range(IN_COHORT_REPEATS):
-                p, r = np.full(len(test), np.nan), np.full(len(test), np.nan)
-                for a, b in StratifiedKFold(IN_COHORT_FOLDS, shuffle=True, random_state=rep).split(test, strat):
-                    est = make().fit(test.iloc[a][cols], y[a])
-                    p[b], r[b] = _risk_and_score(est, test.iloc[b][cols], is_clf)
-                preds.append(p); risks.append(r)
-            pred, risk = np.mean(preds, axis=0), np.mean(risks, axis=0)
-            base = np.full(len(test), np.nan)       # no training cohorts to take a mean from
-            n_train = int(len(test) * (IN_COHORT_FOLDS - 1) / IN_COHORT_FOLDS)
+            got = _in_cohort(make, test, cols, label, is_clf)
         else:
             train = data[data["year"].isin(train_years(year, labelled, scheme))]
-            _check_split(train, year)
-            ytr = train[label].to_numpy(dtype=float)
-            est = make().fit(train[cols], ytr)
-            pred, risk = _risk_and_score(est, test[cols], is_clf)
-            if hasattr(est, "predict_low"):
-                p_low = est.predict_low(test[cols])
-            threshold, flag_share = _tuned_threshold(est, train[cols], ytr, train["at_risk"].to_numpy(), is_clf)
-            base = np.full(len(test), train[target].mean())
-            n_train = len(train)
+            got = _from_earlier(make, train, test, cols, label, target, is_clf)
         out.append(pd.DataFrame({
             "year": year, "actor_id": test["actor_id"].to_numpy(), "y_true": test[target].to_numpy(dtype=float),
-            "pred": pred, "risk": risk, "p_low": p_low, "base_pred": base, "threshold": threshold,
-            "flag_share": flag_share,
-            "at_risk": test["at_risk"].to_numpy(), "dropout": test["dropout"].to_numpy(), "n_train": n_train,
+            "pred": got["pred"], "risk": got["risk"], "p_low": got.get("p_low", np.nan),
+            "base_pred": got.get("base_pred", np.nan), "threshold": got.get("threshold", np.nan),
+            "flag_share": got.get("flag_share", np.nan),
+            "at_risk": test["at_risk"].to_numpy(), "dropout": test["dropout"].to_numpy(), "n_train": got["n_train"],
         }))
     res = pd.concat(out, ignore_index=True)
     return res.assign(model=model, target=target, scheme=scheme, feature_set=feature_set, scaling=scaling)
