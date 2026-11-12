@@ -24,6 +24,28 @@ def test_offset_title_one_year_or_none():
     assert offset_title(offsets([(2024, 9.0)], checkpoint="post_midterm")).startswith("No test year")
 
 
+def test_a_figure_draws_the_table_it_is_given_and_comes_back_closed():
+    import matplotlib.pyplot as plt
+    from pipeline import figures
+    yearly = pd.DataFrame({"year": [2019, 2020], "delivery": ["in_person", "remote"],
+                           "events_per_student": [300.0, 650.0], "events_per_student_raw": [340.0, 700.0]})
+    fig = figures.events_per_student(yearly)
+    assert [b.get_height() for b in fig.axes[0].patches] == [300.0, 650.0]
+    assert fig.number not in plt.get_fignums()       # closed: a notebook shows it once, as the cell's value
+
+
+def test_importing_figures_keeps_the_matplotlib_backend():
+    """Jupyter's inline backend is what draws figures inside a notebook."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    r = subprocess.run([sys.executable, "-c", "import matplotlib, pipeline.figures; print(matplotlib.get_backend())"],
+                       cwd=Path(__file__).parents[1], env={**os.environ, "MPLBACKEND": "svg"},
+                       capture_output=True, text=True, check=True)
+    assert r.stdout.strip() == "svg"
+
+
 def test_every_report_figure_renders_from_the_committed_tables(tmp_path):
     from pipeline import HOME, figures, report
     made = figures.all_figures(HOME / "reports" / "tables", tmp_path)

@@ -21,9 +21,11 @@ import time
 import warnings
 from pathlib import Path
 
+import matplotlib
 import pandas as pd
 from joblib import Parallel, delayed
 
+matplotlib.use("Agg")                                            # figures go to PNG files, never to a window
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # notebooks/ishvinder: the pipeline package
 
 from pipeline import HOME, checkpoints, drift, evaluate, features, figures, homework, models, report, targets, trends  # noqa: E402

@@ -4,8 +4,10 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import matplotlib
 import pytest
 
+matplotlib.use("Agg")                                # figures are drawn, never shown
 sys.path.insert(0, str(Path(__file__).parents[1]))   # notebooks/ishvinder: the pipeline package (not resolved:
                                                      # mutation workers link this file to the original tree)
 

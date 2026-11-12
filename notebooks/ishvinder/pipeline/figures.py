@@ -1,7 +1,8 @@
-"""Report figures, drawn from the aggregate tables in reports/tables/ (never from student rows).
+"""Report figures, drawn from aggregate tables (never from student rows). Each figure function takes the table
+its module returns and gives back the figure, closed: a notebook shows it once, as the cell's value.
 
-    from pipeline import figures
-    figures.all_figures(tables_dir, out_dir)
+    figures.events_per_student(trends.yearly())        # in a notebook
+    figures.all_figures(tables_dir, out_dir)           # every report figure from reports/tables/, as PNG files
 
 Colors: categorical slots 1-4 of the reference palette, checked with the palette validator
 (adjacent-pair colorblind separation passes; slots 3 and 4 are below 3:1 contrast on the
@@ -12,16 +13,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import matplotlib
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-
-from .checkpoints import PREDICTION as CHECKPOINTS  # noqa: E402
-from .report import BEST, MODELS, headline  # noqa: E402  (report does not import this module)
-from .trends import PERIODS  # noqa: E402
+from .checkpoints import PREDICTION as CHECKPOINTS
+from .report import BEST, MODELS, headline  # report does not import this module
+from .trends import PERIODS
 
 SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100")
 SURFACE, INK, INK_2, MUTED, BASELINE, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#898781", "#c3c2b7", "#ecebe7"
@@ -42,17 +40,16 @@ plt.rcParams.update({
 })
 
 
-def _save(fig, path: Path) -> Path:
+def _done(fig):
     fig.tight_layout()
-    fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
-    return path
+    return fig
 
 
-def _finish(fig, ax, title: str, subtitle: str, path: Path) -> Path:
+def _finish(fig, ax, title: str, subtitle: str):
     ax.set_title(title, pad=22)
     ax.text(0, 1.02, subtitle, transform=ax.transAxes, color=INK_2, fontsize=9, va="bottom")
-    return _save(fig, path)
+    return _done(fig)
 
 
 def _end_labels(ax, x, series: dict[str, np.ndarray], fmt="{:.0f}", min_gap=None):
@@ -89,8 +86,8 @@ def _by_checkpoint(series: dict[str, np.ndarray], ylim: tuple[float, float], yla
     return fig, ax
 
 
-def events_per_student(tables: Path, out: Path) -> Path:
-    d = pd.read_csv(tables / "q1_yearly.csv")
+def events_per_student(d: pd.DataFrame):
+    """`d`: trends.yearly()."""
     fig, ax = plt.subplots(figsize=(8, 4))
     x = np.arange(len(d))
     ax.bar(x, d["events_per_student"], width=0.62, color=SERIES[0], edgecolor=SURFACE, linewidth=1.5,
@@ -103,11 +100,11 @@ def events_per_student(tables: Path, out: Path) -> Path:
     ax.set_ylabel("Events per enrolled student")
     ax.legend(loc="upper left", bbox_to_anchor=(0, -0.2), ncol=2)
     return _finish(fig, ax, "Moodle activity doubled in remote years and fell back from 2025",
-                   "Student events per enrolled student over the whole course", out / "q1_events_per_student.png")
+                   "Student events per enrolled student over the whole course")
 
 
-def weekly_by_period(tables: Path, out: Path) -> Path:
-    w = pd.read_csv(tables / "q1_weekly_student.csv")
+def weekly_by_period(w: pd.DataFrame):
+    """`w`: trends.weekly("student")."""
     per_year = w.groupby(["year", "course_week"])["per_student"].sum().unstack(fill_value=0)
     per_year = per_year.loc[:, per_year.columns <= 19]
     by_period = per_year.groupby(per_year.index.map(PERIODS)).mean()
@@ -121,8 +118,7 @@ def weekly_by_period(tables: Path, out: Path) -> Path:
     ax.set_xticks(x[::2])
     ax.legend(loc="upper left", bbox_to_anchor=(0, -0.18), ncol=2)
     return _finish(fig, ax, "From week 3, remote and hybrid years were busier, with sharper exam-week peaks",
-                   "Student events per enrolled student by course week, mean of the years in each period. Exam events excluded",
-                   out / "q1_weekly_by_period.png")
+                   "Student events per enrolled student by course week, mean of the years in each period. Exam events excluded")
 
 
 def _label(model: str) -> str:
@@ -146,8 +142,8 @@ def offset_title(d: pd.DataFrame) -> str:
             f"points too high before the midterm")
 
 
-def mae_by_checkpoint(tables: Path, out: Path, best: str) -> Path:
-    m = pd.read_csv(tables / "metrics_mean.csv")
+def mae_by_checkpoint(m: pd.DataFrame, best: str = BEST):
+    """`m`: evaluate.average() of runs at every checkpoint, including models mean, ridge and `best`."""
 
     def pick(model, **settings):
         return headline(m, model, **settings)["mae"].to_numpy()
@@ -158,31 +154,31 @@ def mae_by_checkpoint(tables: Path, out: Path, best: str) -> Path:
         series["Trained on the test cohort only (5-fold)"] = ceiling
     fig, ax = _by_checkpoint(series, (0, 23), "Mean absolute error (score points)", "{:.1f}")
     return _finish(fig, ax, error_title(pick(best)),
-                   "MAE on test cohorts 2022–2026, trained on all earlier cohorts. One letter grade = 10 points",
-                   out / "q2_mae_by_checkpoint.png")
+                   "MAE on test cohorts 2022–2026, trained on all earlier cohorts. One letter grade = 10 points")
 
 
-def at_risk_auc(tables: Path, out: Path, best: str) -> Path:
-    r = headline(pd.read_csv(tables / "metrics_mean.csv"), best)
+def at_risk_auc(m: pd.DataFrame, best: str = BEST):
+    """`m`: evaluate.average() of runs of `best` at every checkpoint."""
+    r = headline(m, best)
     series = {"Dropout vs rest": r["auc_dropout"].to_numpy(), "All at risk (F or no grade)": r["auc_at_risk"].to_numpy(),
               "F vs pass, among finishers": r["auc_fail"].to_numpy()}
     fig, ax = _by_checkpoint(series, (0.5, 1.0), "ROC AUC", "{:.2f}")
     return _finish(fig, ax, "Dropouts are easy to spot early; students who stay and fail are not",
-                   f"{_label(best)} ROC AUC on test cohorts 2022–2026 (0.5 = chance)", out / "q2_at_risk_auc.png")
+                   f"{_label(best)} ROC AUC on test cohorts 2022–2026 (0.5 = chance)")
 
 
-def feature_sets(tables: Path, out: Path, best: str) -> Path:
-    m = pd.read_csv(tables / "metrics_mean.csv")
+def feature_sets(m: pd.DataFrame, best: str = BEST):
+    """`m`: evaluate.average() of runs of `best` on each feature set at every checkpoint."""
     series = {label: headline(m, best, feature_set=fs)["mae_gain"].to_numpy() * 100
               for fs, label in (("activity", "Clicks only"), ("homework", "Homework (+ midterm) only"),
                                 ("combined", "Both"))}
     fig, ax = _by_checkpoint(series, (0, 60), "MAE reduction vs training mean (%)", "{:.0f}%")
     return _finish(fig, ax, "Clicks add little once homework scores are known",
-                   f"{_label(best)}, test cohorts 2022–2026", out / "q2_feature_sets.png")
+                   f"{_label(best)}, test cohorts 2022–2026")
 
 
-def cohort_offset(tables: Path, out: Path, best: str) -> Path:
-    d = pd.read_csv(tables / "q3_offset.csv")
+def cohort_offset(d: pd.DataFrame, best: str = BEST):
+    """`d`: drift.decompose() of predictions at checkpoints pre_midterm and post_midterm."""
     d = d[d["model"] == best] if "model" in d else d
     cps = ("pre_midterm", "post_midterm")
     years = sorted(d["year"].unique())
@@ -204,12 +200,11 @@ def cohort_offset(tables: Path, out: Path, best: str) -> Path:
     ax.set_ylabel("Mean (predicted − true) score")
     ax.legend(loc="upper left", bbox_to_anchor=(0, -0.12), ncol=2)
     return _finish(fig, ax, offset_title(d),
-                   f"{_label(best)}: whole-cohort offset, the mean predicted minus true score per test year",
-                   out / "q3_cohort_offset.png")
+                   f"{_label(best)}: whole-cohort offset, the mean predicted minus true score per test year")
 
 
-def homework_vs_exam(tables: Path, out: Path) -> Path:
-    d = pd.read_csv(tables / "q3_homework_exam_link.csv")
+def homework_vs_exam(d: pd.DataFrame):
+    """`d`: trends.homework_exam_link()."""
     fig, (a, b) = plt.subplots(1, 2, figsize=(10, 4.2))
     x = d["year"].to_numpy()
     series = {"Homework (submitted)": d["hw_mean_submitted"].to_numpy(), "Final exam": d["final_mean"].to_numpy()}
@@ -230,7 +225,7 @@ def homework_vs_exam(tables: Path, out: Path) -> Path:
     b.set_title("Homework–exam correlation: no clear trend", pad=10)
     b.text(0, -0.2, "Dots: estimate. Bars: 95% bootstrap interval. Students who sat the final.",
            transform=b.transAxes, fontsize=8, color=INK_2)
-    return _save(fig, out / "q3_homework_vs_exam.png")
+    return _done(fig)
 
 
 NICE = {
@@ -246,9 +241,9 @@ NICE = {
 }
 
 
-def shap_periods(tables: Path, out: Path, checkpoint: str = "pre_midterm", top: int = 10) -> Path:
-    d = pd.read_csv(tables / "q3_shap_by_period.csv")
-    d = d[d["checkpoint"] == checkpoint].pivot(index="feature", columns="period", values="share")
+def shap_periods(d: pd.DataFrame, top: int = 10):
+    """`d`: drift.shap_by_period() on features before the midterm."""
+    d = d.pivot(index="feature", columns="period", values="share")
     d = d.loc[d.max(axis=1).sort_values(ascending=False).index[:top]].iloc[::-1]
     fig, ax = plt.subplots(figsize=(8, 5))
     y = np.arange(len(d))
@@ -262,16 +257,26 @@ def shap_periods(tables: Path, out: Path, checkpoint: str = "pre_midterm", top: 
     handles, labels = ax.get_legend_handles_labels()
     ax.legend(handles[::-1], labels[::-1], loc="upper left", bbox_to_anchor=(0, -0.12), ncol=2)
     return _finish(fig, ax, "Homework score matters less to the model in recent cohorts",
-                   "LightGBM fitted on each period's cohorts, features before the midterm",
-                   out / "q3_shap_by_period.png")
+                   "LightGBM fitted on each period's cohorts, features before the midterm")
 
 
 def all_figures(tables: Path, out: Path, best: str = BEST) -> list[Path]:
-    out.mkdir(parents=True, exist_ok=True)
-    made = [events_per_student(tables, out), weekly_by_period(tables, out), mae_by_checkpoint(tables, out, best),
-            at_risk_auc(tables, out, best), feature_sets(tables, out, best), homework_vs_exam(tables, out),
-            shap_periods(tables, out)]
+    """Every report figure from the tables run_all.py writes, saved as out/<name>.png."""
+    def read(name):
+        return pd.read_csv(tables / f"{name}.csv")
+
+    metrics, shap = read("metrics_mean"), read("q3_shap_by_period")
+    made = {"q1_events_per_student": events_per_student(read("q1_yearly")),
+            "q1_weekly_by_period": weekly_by_period(read("q1_weekly_student")),
+            "q2_mae_by_checkpoint": mae_by_checkpoint(metrics, best),
+            "q2_at_risk_auc": at_risk_auc(metrics, best),
+            "q2_feature_sets": feature_sets(metrics, best),
+            "q3_homework_vs_exam": homework_vs_exam(read("q3_homework_exam_link")),
+            "q3_shap_by_period": shap_periods(shap[shap["checkpoint"] == "pre_midterm"])}
     offset = tables / "q3_offset.csv"
     if offset.is_file() and (pd.read_csv(offset)["model"] == best).any():   # needs best's in-cohort run
-        made.append(cohort_offset(tables, out, best))
-    return made
+        made["q3_cohort_offset"] = cohort_offset(read("q3_offset"), best)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, fig in made.items():
+        fig.savefig(out / f"{name}.png", bbox_inches="tight")
+    return [out / f"{name}.png" for name in made]
