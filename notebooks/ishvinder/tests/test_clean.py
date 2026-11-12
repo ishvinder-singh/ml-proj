@@ -47,6 +47,12 @@ def test_unmapped_event_raises():
         annotate([("2025-03-01 10:00", "Course: TCS", "System", "Brand new event")])
 
 
+def test_duplicate_row_in_the_action_map_raises():
+    twice = pd.concat([ACTIONS, ACTIONS.iloc[[0]].assign(action="view")])
+    with pytest.raises(ValueError, match="Quiz attempt viewed"):
+        clean.annotate(events([("2025-03-01 10:00", "Course: TCS", "Quiz", "Quiz attempt viewed")]), CAL, RUNS, twice)
+
+
 def test_renamed_bigbluebutton_maps_to_the_same_category():
     ev = annotate([("2025-03-01 10:00", "BigBlueButton: Lecture on Friday, March 7, 12:15", "BigBlueButton", "BigBlueButton session joined"),
                    ("2025-03-01 10:00", "BigBlueButtonBN: Lecture on Friday, March 7, 12:15", "BigBlueButtonBN", "BigBlueButtonBN meeting joined")])

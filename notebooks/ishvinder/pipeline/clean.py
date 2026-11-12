@@ -94,7 +94,11 @@ def annotate(events: pd.DataFrame, calendar: pd.DataFrame, course_runs: pd.DataF
              action_map: pd.DataFrame | None = None) -> pd.DataFrame:
     ev = events.copy()
     amap = actions() if action_map is None else action_map
-    ev = ev.merge(amap[["component", "event_name", "action"]], on=["component", "event_name"], how="left")
+    key = ["component", "event_name"]
+    twice = amap[amap.duplicated(key, keep=False)]
+    if len(twice):
+        raise ValueError("Pairs with more than one row in mappings/event_actions.csv:\n" + twice.to_string(index=False))
+    ev = ev.merge(amap[[*key, "action"]], on=key, how="left")
     if ev["action"].isna().any():
         missing = ev.loc[ev["action"].isna(), ["component", "event_name"]].drop_duplicates()
         raise ValueError("Events with no row in mappings/event_actions.csv (run scripts/build_event_actions.py, "
