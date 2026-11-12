@@ -47,7 +47,7 @@ def test_pull_replaces_old_copies_keeps_drive_only_files_and_stops_on_edits(tmp_
     origin.mkdir()
     sh("git", "init", "-q", "-b", "main", cwd=origin)
     commit(origin, {".gitignore": "tcs_dataset/\n", "src/a.py": "new\n", "src/b.py": "b\n",
-                    "notebooks/n.ipynb": notebook("x = 1")}, "one")
+                    "notebooks/n.ipynb": notebook("x = 1"), "old/deep/x.py": "x\n"}, "one")
     (drive / "tcs_dataset").mkdir(parents=True)
     (drive / "tcs_dataset" / "manifest.csv").write_text("data\n")
     (drive / "src").mkdir()
@@ -64,10 +64,11 @@ def test_pull_replaces_old_copies_keeps_drive_only_files_and_stops_on_edits(tmp_
     # Colab saved outputs into the notebook: not an edit. A file removed from the repo leaves Drive.
     (drive / "notebooks" / "n.ipynb").write_text(notebook("x = 1", [{"output_type": "stream", "text": "1"}]))
     commit(origin, {"src/a.py": "newer\n", "src/b.py": None, "notebooks/n.ipynb": None,
-                    "notebooks/me/n.ipynb": notebook("x = 1")}, "two")
+                    "notebooks/me/n.ipynb": notebook("x = 1"), "old/deep/x.py": None}, "two")
     (drive / "notebooks" / "empty_by_choice").mkdir()
     r = sync(drive, origin, state)
-    assert r.returncode == 0, r.stderr
+    assert r.returncode == 0 and r.stderr == "", r.stderr
+    assert not (drive / "old").exists()                          # folders the pull emptied go, nested ones too
     assert (drive / "src" / "a.py").read_text() == "newer\n"
     assert not (drive / "src" / "b.py").exists()
     assert (drive / "notebooks" / "me" / "n.ipynb").is_file() and not (drive / "notebooks" / "n.ipynb").exists()
@@ -89,13 +90,16 @@ NB = notebook("x = 1").encode()
 
 
 def test_plan_uploads_changes_bins_removals_and_leaves_drive_only_files():
-    old = {"a.py": b"a", "gone.py": b"g", "n.ipynb": NB, "same.py": b"s"}
-    new = {"a.py": b"a2", "n.ipynb": NB, "same.py": b"s", "new.py": b"n"}
-    on_drive = {"a.py": md5(b"a"), "gone.py": md5(b"g"), "n.ipynb": md5(NB), "same.py": md5(b"s"), "mine.txt": "x"}
-    mime = {"n.ipynb": "application/json"}
+    changed = notebook("x = 2").encode()
+    old = {"a.py": b"a", "gone.py": b"g", "n.ipynb": NB, "same.py": b"s", "c.ipynb": NB, "typed.ipynb": NB}
+    new = {"a.py": b"a2", "n.ipynb": NB, "same.py": b"s", "new.py": b"n", "c.ipynb": changed, "typed.ipynb": NB}
+    on_drive = {"a.py": md5(b"a"), "gone.py": md5(b"g"), "n.ipynb": md5(NB), "same.py": md5(b"s"), "mine.txt": "x",
+                "c.ipynb": md5(NB), "typed.ipynb": md5(NB)}
+    mime = {p: "text/plain" for p in on_drive} | {"n.ipynb": "application/json", "c.ipynb": "application/json",
+                                                  "typed.ipynb": sync_drive.COLAB}
     todo = sync_drive.plan(old, new, on_drive, mime, is_drive=True)
-    assert (todo.upload, todo.retype, todo.gone, todo.extra) == (["a.py", "new.py"], ["n.ipynb"], ["gone.py"],
-                                                                 ["mine.txt"])
+    assert (todo.upload, todo.retype, todo.gone, todo.extra) == (["a.py", "c.ipynb", "new.py"], ["n.ipynb"],
+                                                                 ["gone.py"], ["mine.txt"])
     assert sync_drive.plan(old, new, on_drive, mime, is_drive=False).retype == []
 
 
@@ -117,3 +121,21 @@ def test_files_new_to_git_that_differ_on_drive_would_be_overwritten():
     new = {"kept.py": b"k", "same.py": b"s", "differs.py": b"d", "absent.py": b"a"}
     on_drive = {"kept.py": "x", "same.py": md5(b"s"), "differs.py": "x"}
     assert sync_drive.overwritten({"kept.py": b"k"}, new, on_drive) == ["differs.py"]
+
+
+@pytest.mark.parametrize("todo, says_matches", [
+    (sync_drive.Plan([], [], [], ["mine.txt"]), True),
+    (sync_drive.Plan(["a.py"], [], [], []), False),
+    (sync_drive.Plan([], ["n.ipynb"], [], []), False),
+    (sync_drive.Plan([], [], ["gone.py"], []), False),
+])
+def test_show_says_drive_matches_only_when_nothing_changes(capsys, todo, says_matches):
+    sync_drive.show(todo, {"a.py": "x"}, "origin/main")
+    out = capsys.readouterr().out
+    assert ("Drive already matches origin/main" in out) == says_matches
+    assert ("mine.txt" in out) == bool(todo.extra)
+
+
+def test_help_names_the_purpose():
+    r = subprocess.run([sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True)
+    assert r.returncode == 0 and "Pull a GitHub branch into the team's Google Drive folder" in " ".join(r.stdout.split())
