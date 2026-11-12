@@ -45,32 +45,22 @@ TEACHER_MONITOR = {"Grading form viewed", "Grading table viewed", "Quiz report v
                    "Question category viewed", "Quiz edit page viewed"}
 
 
-def action(component: str, name: str, student_share: float) -> str:
-    if name in SYSTEM:
-        return "system"
-    if name in DUPLICATE:
-        return "duplicate"
-    if name in SUBMIT:
-        return "submit"
-    if name in WORK:
-        return "work"
-    if name in FEEDBACK:
-        return "feedback_view"
-    if name in GRADE_VIEW:
-        return "grade_view"
-    if name in POST:
-        return "post"
-    if name in LIVE:
-        return "join_live"
-    if name == "Recording viewed":
-        return "watch_recording"
-    if name in TEACHER_GRADE:
-        return "teacher_grade"
-    if name in TEACHER_MONITOR or (student_share == 0 and ("report" in name.lower() or "exported" in name)):
-        return "teacher_monitor"
-    if student_share == 0:
-        return "teacher_edit"
-    return "view"
+# First match wins.
+RULES = [(SYSTEM, "system"), (DUPLICATE, "duplicate"), (SUBMIT, "submit"), (WORK, "work"),
+         (FEEDBACK, "feedback_view"), (GRADE_VIEW, "grade_view"), (POST, "post"), (LIVE, "join_live"),
+         ({"Recording viewed"}, "watch_recording"), (TEACHER_GRADE, "teacher_grade"),
+         (TEACHER_MONITOR, "teacher_monitor")]
+
+
+def action(name: str, student_share: float) -> str:
+    """Draft action for an event name. Names no rule lists: "view" if students log it at all, else a teacher
+    action, "teacher_monitor" for reports and exports."""
+    for names, act in RULES:
+        if name in names:
+            return act
+    if student_share > 0:
+        return "view"
+    return "teacher_monitor" if "report" in name.lower() or "exported" in name else "teacher_edit"
 
 
 def main() -> None:
@@ -78,8 +68,7 @@ def main() -> None:
     pairs = (ev.assign(student=ev["actor_role"].eq("student"))
                .groupby(["component", "event_name"], as_index=False)
                .agg(n=("student", "size"), student_share=("student", "mean")))
-    pairs["action"] = [action(c, n, s) for c, n, s in
-                       zip(pairs["component"], pairs["event_name"], pairs["student_share"])]
+    pairs["action"] = [action(n, s) for n, s in zip(pairs["event_name"], pairs["student_share"])]
     new = pairs[["component", "event_name", "action"]]
     if ACTIONS_CSV.is_file():
         old = pd.read_csv(ACTIONS_CSV)
