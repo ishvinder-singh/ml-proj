@@ -22,3 +22,10 @@ def test_offset_title_one_year_or_none():
     assert offset_title(offsets([(2024, 6.2), (2025, -3.0)])) == "2024 was predicted 6 points too high before the midterm"
     assert offset_title(offsets([(2024, -1.0)])) == "No test year was predicted too high before the midterm"
     assert offset_title(offsets([(2024, 9.0)], checkpoint="post_midterm")).startswith("No test year")
+
+
+def test_every_report_figure_renders_from_the_committed_tables(tmp_path):
+    from pipeline import HOME, figures, report
+    made = figures.all_figures(HOME / "reports" / "tables", tmp_path)
+    assert sorted(p.name for p in made) == sorted(name for name, _ in report.FIGURES)
+    assert all(p.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" for p in made)

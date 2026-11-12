@@ -52,3 +52,13 @@ def test_log_appends_once_per_change(tmp_path):
 
 def test_markdown_escapes_html():
     assert "&lt;script&gt;" in report.markdown("p < 0.001 <script>")
+
+
+def test_log_shows_each_iteration_against_the_one_before(tmp_path):
+    log_path = tmp_path / "results_log.csv"
+    report.log_iteration(_tables(tmp_path), log_path, "first run")
+    report.log_iteration(_tables(tmp_path / "next", mae_best=13.5), log_path, "second run")
+    html = report.page(tmp_path)
+    assert html.index("second run") < html.index("first run")           # newest first
+    assert html.count('<span class="delta better">−0.50</span>') == len(report.CHECKPOINTS)
+    assert "2 iterations logged" in html

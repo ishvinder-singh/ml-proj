@@ -146,3 +146,20 @@ def test_offset_decomposition():
     assert d["offset"] == pytest.approx(10.0)
     assert d["mae"] == pytest.approx(10.0)
     assert d["mae_without_offset"] == pytest.approx(4 / 3)
+
+
+def test_bootstrap_intervals_bracket_each_cohorts_estimate(tiny):
+    preds = evaluate.run("ridge", tiny.build("pre_midterm"), tiny.targets, test_years=(2023, 2024))
+    point = evaluate.summarise(preds).set_index("year")
+    ci = evaluate.bootstrap(preds, n=200).set_index("year")
+    assert sorted(ci.index) == [2023, 2024]
+    for m in ("mae", "auc_at_risk"):
+        assert ((ci[f"{m}_lo"] <= point[m]) & (point[m] <= ci[f"{m}_hi"])).all()
+
+
+def test_select_keeps_year_and_the_named_columns():
+    from pipeline import models
+    X = pd.DataFrame({"year": [2023], "hw_sub_frac": [0.5], "act_n_events": [3.0]})
+    assert list(models.Select(("hw_",)).fit(X).transform(X).columns) == ["year", "hw_sub_frac"]
+    with pytest.raises(ValueError, match="no feature column"):
+        models.Select(("mt_",)).fit(X)

@@ -303,3 +303,10 @@ def test_check_dataset_reports_problems_without_crashing(ds):
 def test_data_dir_accepts_inner_data_folder(ds, monkeypatch):
     monkeypatch.setenv("TCS_DATA_DIR", f"  {ds / 'data'}  ")
     assert paths.data_dir() == ds
+
+
+def test_work_dir_from_environment_creates_its_folders(tmp_path, monkeypatch):
+    monkeypatch.setenv("TCS_WORK_DIR", str(tmp_path / "work"))
+    root = paths.work_dir()
+    assert root == tmp_path / "work"
+    assert (root / "interim").is_dir() and (root / "processed").is_dir()

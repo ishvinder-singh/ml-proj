@@ -31,3 +31,5 @@ packages = ["src/tcs"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "notebooks/ishvinder/tests"]
+markers = ["slow: runs the real pipeline end to end (about 20 s); run with -m slow"]
+addopts = "-m 'not slow'"

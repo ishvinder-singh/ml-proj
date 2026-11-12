@@ -61,3 +61,21 @@ def test_full_run_covers_every_model_once_per_setting():
         assert set(mine["feature_set"]) == {"activity", "homework", "combined"}
         assert set(mine["scheme"]) == {"all_prior", "previous_only", "in_cohort"}
         assert {"rank", "rank_all"} <= set(mine["scaling"])
+
+
+@pytest.mark.slow
+def test_quick_run_end_to_end(tmp_path, monkeypatch):
+    from tcs import paths
+    try:
+        paths.data_dir()
+    except FileNotFoundError:
+        pytest.skip("tcs_dataset not found (set TCS_DATA_DIR)")
+    monkeypatch.setenv("TCS_WORK_DIR", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["run_all.py", "--quick"])
+    run_all.main()
+    m = pd.read_csv(HOME / "reports" / "quick" / "tables" / "metrics_mean.csv")
+    assert set(zip(m["checkpoint"], m["model"])) == {(c["checkpoint"], c["model"]) for c in run_all.configs(True)}
+    ridge, mean = (m[m["model"] == k].set_index("checkpoint")["mae"] for k in ("ridge", "mean"))
+    assert (ridge < mean).all()
+    preds = pd.read_parquet(tmp_path / "results" / "predictions_quick.parquet")
+    assert preds.groupby(["checkpoint", "model"]).ngroups == len(m) and preds["pred"].notna().all()

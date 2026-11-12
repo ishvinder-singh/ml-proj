@@ -111,11 +111,14 @@ def teacher_yearly() -> pd.DataFrame:
     return out.reset_index().fillna(0)
 
 
-def homework_exam_link(n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
+def homework_exam_link(hw: pd.DataFrame | None = None, T: pd.DataFrame | None = None, n_boot: int = 2000,
+                       seed: int = 0) -> pd.DataFrame:
     """Per graded year: homework results next to exam results, and how strongly one tracks the
     other among students who sat the final. A homework mark that stops tracking the exam has
-    stopped measuring what the exam measures."""
-    hw, T = homework.table(), targets.table()
+    stopped measuring what the exam measures. `hw`, `T`: homework and target tables, the real
+    data's by default."""
+    hw = homework.table() if hw is None else hw
+    T = targets.table() if T is None else T
     per = hw.groupby(["year", "actor_id"]).agg(hw_sub_frac=("score", lambda s: s.notna().mean()),
                                                hw_mean_submitted=("score", "mean")).reset_index()
     d = per.merge(T, on=["year", "actor_id"])
