@@ -24,3 +24,8 @@ uploads/
 
 # Private working notes (spec, decision log): kept local, not shared
 docs/
+
+# Output of crapper, dryer, mutator and coverage
+.metrics/
+target/
+.coverage
