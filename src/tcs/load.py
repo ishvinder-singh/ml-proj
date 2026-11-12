@@ -304,12 +304,6 @@ def _schema(path: Path) -> list[str]:
         raise OSError(f"Could not read {path}: {exc}") from exc
 
 
-def _missing_column(name: str, index: pd.Index) -> pd.Series:
-    if name == "event_time":
-        return pd.Series(pd.NaT, index=index, dtype=pd.DatetimeTZDtype("us", TZ))
-    return pd.Series(None, index=index, dtype=object)
-
-
 def _event_year(year: int, path: Path, schema: list[str], read_cols: list[str]) -> pd.DataFrame:
     present = [c for c in read_cols if c in schema]
     missing = [c for c in read_cols if c not in schema]
@@ -320,7 +314,7 @@ def _event_year(year: int, path: Path, schema: list[str], read_cols: list[str]) 
     except Exception as exc:
         raise OSError(f"Could not read {path}: {exc}") from exc
     for c in missing:
-        df[c] = _missing_column(c, df.index)
+        df[c] = pd.Series(None, index=df.index, dtype=object)     # event_time becomes NaT below
     where = f"events {year}"
     df = _blank_to_na(df, where)
     if "event_time" in df.columns:
@@ -365,7 +359,7 @@ def events(years: int | Iterable[int] | None = None, role: Role = "all",
     df = _concat([_event_year(y, path, schemas[y], read_cols) for y, path in paths.items()])
     df["actor_role"] = _actor_role(df["actor_id"])
     if role != "all":
-        df = df[df["actor_role"].eq(role).fillna(False).astype(bool)].reset_index(drop=True)
+        df = df[df["actor_role"] == role].reset_index(drop=True)
     return df[["year", *out_cols, "actor_role"]]
 
 

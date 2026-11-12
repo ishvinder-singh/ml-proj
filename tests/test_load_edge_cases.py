@@ -288,6 +288,52 @@ def test_course_runs_broken_values(ds):
     assert r["year"].dtype == "int64"
     assert r["student_count"].dtype == "Int64" and r["student_count"].isna().iloc[1]
     assert r["teacher_count"].isna().iloc[0]                   # 0 teachers is not allowed
+    assert list(r.columns) == ["year", "course_run_id", "course_start_date", "course_end_date", "delivery_mode",
+                               "student_count", "teacher_count", "homework_count", "grade_data_status", "notes"]
+    assert r.index.equals(pd.RangeIndex(2))                    # the dropped row leaves no trace
+
+
+def _quiet(read):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        return read()
+
+
+def test_zero_students_and_a_one_day_run_are_valid(ds):
+    pd.DataFrame({
+        "course_run_id": ["TCS_2024", "TCS_2025"], "course_start_date": ["2024-02-12", "2025-02-10"],
+        "course_end_date": ["2024-02-12", "2025-06-29"], "delivery_mode": ["hybrid", "in_person"],
+        "student_count": [0, 2], "teacher_count": [1, 1], "homework_count": [12, 11],
+        "grade_data_status": ["available"] * 2, "notes": ["", "x"],
+    }).to_csv(ds / "data" / "course_runs.csv", index=False)
+    assert _quiet(load.course_runs)["student_count"].tolist() == [0, 2]
+
+
+def test_activity_ending_when_it_starts_is_valid(ds):
+    pd.DataFrame({"course_run_id": ["TCS_2024"], "activity_type": ["lecture"], "activity_name": ["lecture_01"],
+                  "start_time": ["2024-02-16T12:15:00+02:00"], "end_time": ["2024-02-16T12:15:00+02:00"],
+                  }).to_csv(ds / "data" / "2024" / "calendar.csv", index=False)
+    assert len(_quiet(lambda: load.calendar(2024))) == 1
+
+
+def test_missing_letter_grade_is_quiet(ds):
+    # An empty letter grade means the student did not show up: documented, so no warning.
+    _grades(2024, [[None, "Sabc123", 100, None] + [None] * 22 + [1, 95.5, "A"],
+                   [None, "Sdef456"] + [None] * 27]).to_csv(ds / "data" / "2024" / "grades.csv", index=False)
+    assert _quiet(lambda: load.grades(2024))["course_letter_grade"].isna().tolist() == [False, True]
+
+
+def test_every_table_starts_with_year_and_numbers_rows_from_zero(ds):
+    years = [2024, 2025]                                       # the fake dataset's
+    for df in (load.events(years), load.events(years, role="student"), load.grades(years), load.calendar(years),
+               load.course_runs()):
+        assert df.columns[0] == "year"
+        assert df.index.equals(pd.RangeIndex(len(df)))          # unique labels across years
+
+
+def test_unknown_year_names_the_years_covered(ds):
+    with pytest.raises(ValueError, match="dataset covers 2019-2026"):
+        load.grades(2030)
 
 
 # ---------------------------------------------------------------- check_dataset and paths
@@ -300,6 +346,14 @@ def test_check_dataset_reports_problems_without_crashing(ds):
     assert "unreadable" in str(err.value) and "file missing" in str(err.value)
 
 
+def test_check_dataset_counts_an_empty_file_as_zero_rows(ds):
+    (ds / "data" / "2024" / "extra.csv").write_text("")
+    man = pd.read_csv(ds / "manifest.csv")
+    extra = pd.DataFrame([{"path": "data/2024/extra.csv", "file_type": "csv", "row_count": 0}])
+    pd.concat([man, extra]).to_csv(ds / "manifest.csv", index=False)
+    assert load.check_dataset()["ok"].all()
+
+
 def test_data_dir_accepts_inner_data_folder(ds, monkeypatch):
     monkeypatch.setenv("TCS_DATA_DIR", f"  {ds / 'data'}  ")
     assert paths.data_dir() == ds
@@ -310,3 +364,48 @@ def test_work_dir_from_environment_creates_its_folders(tmp_path, monkeypatch):
     root = paths.work_dir()
     assert root == tmp_path / "work"
     assert (root / "interim").is_dir() and (root / "processed").is_dir()
+
+
+
+@pytest.fixture
+def nowhere(tmp_path, monkeypatch):
+    """No dataset next to the repo, no Colab Drive, no environment variables: only what a test makes."""
+    monkeypatch.setattr(paths, "REPO_ROOT", tmp_path / "repo")
+    monkeypatch.setattr(paths, "COLAB_DRIVE", tmp_path / "drive")
+    monkeypatch.delenv("TCS_DATA_DIR", raising=False)
+    monkeypatch.delenv("TCS_WORK_DIR", raising=False)
+    return tmp_path
+
+
+def _dataset(root):
+    (root / "data").mkdir(parents=True)
+    (root / "manifest.csv").write_text("path\n")
+    (root / "data" / "course_runs.csv").write_text("course_run_id\n")
+    return root
+
+
+def test_a_folder_needs_manifest_and_course_runs_to_be_the_dataset(nowhere, monkeypatch):
+    (nowhere / "half").mkdir()
+    (nowhere / "half" / "manifest.csv").write_text("path\n")
+    monkeypatch.setenv("TCS_DATA_DIR", str(nowhere / "half"))
+    with pytest.raises(FileNotFoundError, match="contains manifest.csv"):
+        paths.data_dir()
+
+
+def test_dataset_on_colab_drive_is_found(nowhere):
+    on_drive = _dataset(nowhere / "drive" / "tcs_dataset")
+    assert paths.data_dir() == on_drive
+
+
+def test_a_wrong_tcs_data_dir_falls_back_with_a_warning(nowhere, monkeypatch):
+    repo_copy = _dataset(nowhere / "repo" / "tcs_dataset")
+    monkeypatch.setenv("TCS_DATA_DIR", str(nowhere / "nowhere"))
+    with pytest.warns(UserWarning, match="has no dataset"):
+        assert paths.data_dir() == repo_copy
+
+
+def test_work_dir_is_in_the_repo_or_on_colab_drive(nowhere):
+    assert paths.work_dir() == paths.work_dir() == nowhere / "repo" / "data"      # twice: idempotent
+    (nowhere / "drive").mkdir()
+    assert paths.work_dir() == nowhere / "drive" / "tcs_work"
+    assert (nowhere / "drive" / "tcs_work" / "processed").is_dir()
