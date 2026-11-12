@@ -1,7 +1,7 @@
 """The results page: one self-contained HTML file built from reports/tables, reports/figures,
 reports/findings.md and reports/results_log.csv.
 
-    from tcs import report
+    from pipeline import report
     report.log_iteration(tables, log_path, "what changed")   # add this run's headline to the log
     report.write(reports_dir)                                 # rebuild reports/results.html
 

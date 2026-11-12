@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from tcs import clean
+from pipeline import clean
 
 RUNS = pd.DataFrame({"year": [2025], "course_start_date": [pd.Timestamp("2025-02-10")]})
 CAL = pd.DataFrame({

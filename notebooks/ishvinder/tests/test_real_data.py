@@ -4,7 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tcs import checkpoints, clean, features, homework, load, paths, targets
+from pipeline import checkpoints, clean, features, homework, targets
+
+from tcs import load, paths
 
 try:
     paths.data_dir()

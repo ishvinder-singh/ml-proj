@@ -30,4 +30,4 @@ build-backend = "hatchling.build"
 packages = ["src/tcs"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "notebooks/ishvinder/tests"]

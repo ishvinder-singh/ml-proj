@@ -1,6 +1,6 @@
 """Synthetic dataset in the real file format, with a planted link from engagement to score.
 
-    from tcs import synth
+    from pipeline import synth
     raw = synth.dataset(years=(2021, 2022, 2023), n_students=80, seed=0)
     raw.events, raw.grades, raw.calendar, raw.course_runs      # same columns and dtypes as tcs.load
 
@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from .paths import TZ
+from tcs.paths import TZ
 
 _COURSE = "Course: Theoretical Computer Science (LTAT.04.001)"
 _BROWSE = [("System", "Course viewed", _COURSE), ("URL", "Course module viewed", "URL: Lecture and tutorial notes (in English)"),

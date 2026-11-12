@@ -1,6 +1,6 @@
 """Question 1: how activity changed across cohorts and periods.
 
-    from tcs import trends
+    from pipeline import trends
     trends.yearly()               # one row per year: raw and cleaned activity side by side
     trends.student_year()         # one row per student-year, full-course measures
     trends.period_tests()         # Kruskal-Wallis across periods + pairwise Mann-Whitney, Holm-corrected
@@ -18,7 +18,8 @@ import pandas as pd
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
-from . import clean, features, homework, load, targets
+from tcs import load
+from . import clean, features, homework, targets
 
 PERIODS = {2019: "pre_covid", 2020: "remote", 2021: "remote", 2022: "hybrid", 2023: "hybrid", 2024: "hybrid",
            2025: "in_person_streamed", 2026: "in_person_streamed"}

@@ -1,6 +1,6 @@
 """Raw events -> events that mean the same thing in every year.
 
-    from tcs import clean
+    from pipeline import clean
     ev = clean.events()            # all years, cached in memory
     ev = clean.annotate(raw, calendar, course_runs)   # same, on tables you pass in (tests, synthetic data)
 
@@ -26,10 +26,10 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 
-from . import load
-from .paths import REPO_ROOT
+from tcs import load
+from . import HOME
 
-ACTIONS_CSV = REPO_ROOT / "mappings" / "event_actions.csv"
+ACTIONS_CSV = HOME / "mappings" / "event_actions.csv"
 NOISE_ACTIONS = ("system", "duplicate")
 STUDENT_CATEGORIES = ("homework", "notes", "slides", "recording", "live_session", "forum", "grade_view",
                       "course_page", "solutions", "exam_prep", "other")

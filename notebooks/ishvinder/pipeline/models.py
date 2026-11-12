@@ -1,6 +1,6 @@
 """Named estimators. Every one takes a feature DataFrame that still carries `year`.
 
-    from tcs import models
+    from pipeline import models
     est = models.make("ridge", scaling="rank")
     est.fit(X_train, y_train); est.predict(X_test)
 

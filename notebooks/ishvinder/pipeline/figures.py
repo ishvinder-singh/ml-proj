@@ -1,6 +1,6 @@
 """Report figures, drawn from the aggregate tables in reports/tables/ (never from student rows).
 
-    from tcs import figures
+    from pipeline import figures
     figures.all_figures(tables_dir, out_dir)
 
 Colors: categorical slots 1-4 of the reference palette, checked with the palette validator

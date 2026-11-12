@@ -1,7 +1,7 @@
 """Figure titles come from the plotted numbers, so a new run can never show a stale headline."""
 import pandas as pd
 
-from tcs.figures import error_title, offset_title
+from pipeline.figures import error_title, offset_title
 
 
 def test_error_title_follows_the_numbers():

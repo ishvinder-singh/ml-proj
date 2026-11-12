@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from tcs import checkpoints, targets
+from pipeline import checkpoints, targets
 
 
 def test_cutoffs_are_ordered_in_every_year(tiny):

@@ -1,7 +1,7 @@
 """A checkpoint is a point in the course at which a prediction is made. It resolves to one
 cutoff timestamp per cohort; nothing after the cutoff may enter a feature.
 
-    from tcs import checkpoints
+    from pipeline import checkpoints
     checkpoints.cutoffs("pre_midterm")     # Series: year -> Timestamp
 
 Checkpoints follow course events, not calendar weeks: the first homework deadline falls
@@ -19,7 +19,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-from . import clean, load
+from tcs import load
+from . import clean
 
 PREDICTION = ("early", "pre_midterm", "post_midterm", "pre_final")
 ALL = (*PREDICTION, "end")

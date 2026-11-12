@@ -3,15 +3,20 @@
 Run once, then edit the CSV by hand: the CSV is what `tcs.clean` reads. Re-running keeps
 hand-edited rows and only appends (component, event name) pairs that are new in the data.
 
-    uv run python scripts/build_event_actions.py
+    uv run python notebooks/ishvinder/scripts/build_event_actions.py
 """
 
 from __future__ import annotations
 
 import pandas as pd
 
-from tcs import load
-from tcs.clean import ACTIONS_CSV
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # notebooks/ishvinder: the pipeline package
+
+from pipeline.clean import ACTIONS_CSV  # noqa: E402
+from tcs import load  # noqa: E402
 
 SUBMIT = {"A submission has been submitted.", "Quiz attempt submitted", "Quiz submitted automatically",
           "Choice answer added", "Response submitted"}

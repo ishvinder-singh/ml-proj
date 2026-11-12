@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tcs import features
+from pipeline import features
 
 CHECKPOINTS = ["early", "pre_midterm", "post_midterm", "pre_final"]
 

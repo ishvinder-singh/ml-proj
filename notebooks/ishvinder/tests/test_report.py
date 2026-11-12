@@ -4,7 +4,7 @@ import itertools
 
 import pandas as pd
 
-from tcs import report
+from pipeline import report
 
 
 def _tables(root, mae_best=14.0):

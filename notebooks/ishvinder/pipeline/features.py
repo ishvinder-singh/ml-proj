@@ -1,6 +1,6 @@
 """One feature row per student-year at a checkpoint.
 
-    from tcs import features
+    from pipeline import features
     X = features.build("pre_midterm")                 # real data
     X = features.build_at(cutoffs, events, hw, roster, course_runs)   # any tables (tests, synthetic)
 
@@ -22,7 +22,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from . import checkpoints, clean, homework, load, targets
+from tcs import load
+from . import checkpoints, clean, homework, targets
 
 KEY = ["year", "actor_id"]
 SESSION_GAP_MIN = 30

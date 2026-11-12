@@ -1,6 +1,6 @@
 """One row per student-year and homework, whichever Moodle tool the homework used.
 
-    from tcs import homework
+    from pipeline import homework
     hw = homework.table()
 
 The tool differs between years and inside a year (2019: 10 Assignment + 2 Quiz, 2021-2024: all
@@ -23,7 +23,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import clean, load
+from tcs import load
+from . import clean
 
 FULL_MARKS = 100
 GRADING_QUANTILE = 0.9

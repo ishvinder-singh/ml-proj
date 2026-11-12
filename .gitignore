@@ -20,7 +20,7 @@ __pycache__/
 uploads/
 
 # Smoke-test output of run_all.py --quick
-reports/quick/
+**/reports/quick/
 
 # Private working notes (spec, decision log): kept local, not shared
 docs/

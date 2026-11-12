@@ -1,6 +1,6 @@
 """Question 3: what goes wrong when a model meets a new cohort.
 
-    from tcs import drift
+    from pipeline import drift
     drift.decompose(preds, ceiling)     # cohort offset vs ordering error, per test cohort
     drift.correlations(X, T)            # Spearman of each feature with the score, per year
     drift.shap_by_period(X, T)          # mean |SHAP| per feature, model trained on early vs late cohorts

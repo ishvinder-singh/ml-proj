@@ -1,6 +1,6 @@
 """Score a model the way the brief asks: train on earlier cohorts, test on a later one.
 
-    from tcs import evaluate, features, targets
+    from pipeline import evaluate, features, targets
     preds = evaluate.run("ridge", features.build("pre_midterm"), targets.table())
     evaluate.summarise(preds)          # one row per test cohort
     evaluate.bootstrap(preds)          # confidence intervals

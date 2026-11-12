@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from sklearn.base import BaseEstimator, RegressorMixin
 
-from tcs import evaluate
+from pipeline import evaluate
 
 YEARS = (2022, 2023, 2024)
 
@@ -131,7 +131,7 @@ def test_share_flagging_flags_the_training_share(tiny):
 
 
 def test_ensemble_averages_its_members(tiny):
-    from tcs import models
+    from pipeline import models
     X = tiny.build("pre_midterm").merge(tiny.targets[["year", "actor_id", "score"]])
     cols = ["year", "hw_score_mean", "act_n_events"]
     ens = models.Average([models.make("ridge"), models.make("lgbm")]).fit(X[cols], X["score"])
@@ -140,7 +140,7 @@ def test_ensemble_averages_its_members(tiny):
 
 
 def test_offset_decomposition():
-    from tcs import drift
+    from pipeline import drift
     preds = pd.DataFrame({"year": 2023, "y_true": [50.0, 60.0, 70.0], "pred": [60.0, 72.0, 78.0]})
     d = drift.decompose(preds).iloc[0]
     assert d["offset"] == pytest.approx(10.0)

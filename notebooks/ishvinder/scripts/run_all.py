@@ -1,9 +1,9 @@
 """Rebuild everything from the raw dataset: tables, predictions, metrics, figures, results page.
 
-    uv run python scripts/run_all.py            # everything: 10 minutes on 8 cores
-    uv run python scripts/run_all.py --quick    # smoke test: mean, ridge and hurdle, 12 configurations
+    uv run python notebooks/ishvinder/scripts/run_all.py            # everything: 10 minutes on 8 cores
+    uv run python notebooks/ishvinder/scripts/run_all.py --quick    # smoke test: mean, ridge and hurdle, 12 configurations
 
-Writes (with Google Drive mounted, data/ is MyDrive/tcs_work; see paths.work_dir)
+Writes (data/ is at the project root, or MyDrive/tcs_work with Google Drive mounted; reports/ is notebooks/ishvinder/reports)
     data/processed/   features_<checkpoint>.parquet, targets.parquet, homework.parquet   (student rows, not in git)
     data/results/     predictions.parquet                                                (student rows, not in git)
     reports/tables/   *.csv, aggregates only: safe to share and to commit
@@ -22,7 +22,13 @@ import warnings
 import pandas as pd
 from joblib import Parallel, delayed
 
-from tcs import checkpoints, drift, evaluate, features, figures, homework, models, paths, report, targets, trends
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # notebooks/ishvinder: the pipeline package
+
+from pipeline import HOME, checkpoints, drift, evaluate, features, figures, homework, models, report, targets, trends  # noqa: E402
+from tcs import paths  # noqa: E402
 
 REGRESSORS = [m for m in models.REGRESSORS]
 CLASSIFIERS = list(models.CLASSIFIERS)
@@ -87,7 +93,7 @@ def main() -> None:
     t0 = time.time()
     work = paths.work_dir()
     results = work / "results"
-    reports = paths.REPO_ROOT / "reports"
+    reports = HOME / "reports"
     if args.quick:
         reports = reports / "quick"
     best = "hurdle" if args.quick else BEST     # the quick run has no ensemble

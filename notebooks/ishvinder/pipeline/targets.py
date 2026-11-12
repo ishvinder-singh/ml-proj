@@ -1,6 +1,6 @@
 """Labels, one row per graded student-year.
 
-    from tcs import targets
+    from pipeline import targets
     t = targets.table()            # 843 rows: every year except 2020
 
 Columns:
@@ -19,7 +19,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import load
+from tcs import load
 
 LETTERS = ("F", "E", "D", "C", "B", "A")
 LETTER_FLOORS = (50, 60, 70, 80, 90)      # E from 50 ... A from 90

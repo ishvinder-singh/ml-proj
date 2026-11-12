@@ -1,10 +1,14 @@
 """Shared fixtures: a small synthetic dataset pushed through the pipeline. No real data needed."""
 
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from tcs import checkpoints, clean, features, homework, synth, targets
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # notebooks/ishvinder: the pipeline package
+
+from pipeline import checkpoints, clean, features, homework, synth, targets
 
 
 def pipeline(raw):
