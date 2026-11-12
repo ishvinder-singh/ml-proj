@@ -83,12 +83,9 @@ def actions() -> pd.DataFrame:
 
 def homework_deadlines(calendar: pd.DataFrame) -> pd.DataFrame:
     """One row per (year, homework_no) with its deadline."""
-    hw = calendar[calendar["activity_type"] == "homework"]
-    return pd.DataFrame({
-        "year": hw["year"].to_numpy(),
-        "homework_no": hw["activity_name"].str.extract(r"(\d+)")[0].astype(int).to_numpy(),
-        "deadline": hw["end_time"].to_numpy(),
-    }).assign(deadline=lambda d: pd.to_datetime(d["deadline"], utc=True).dt.tz_convert(TZ))
+    hw = calendar[calendar["activity_type"] == "homework"].reset_index(drop=True)
+    return pd.DataFrame({"year": hw["year"], "homework_no": hw["activity_name"].str.extract(r"(\d+)")[0].astype(int),
+                         "deadline": hw["end_time"].dt.tz_convert(TZ)})
 
 
 def annotate(events: pd.DataFrame, calendar: pd.DataFrame, course_runs: pd.DataFrame,

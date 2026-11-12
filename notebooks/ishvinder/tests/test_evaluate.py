@@ -163,3 +163,84 @@ def test_select_keeps_year_and_the_named_columns():
     assert list(models.Select(("hw_",)).fit(X).transform(X).columns) == ["year", "hw_sub_frac"]
     with pytest.raises(ValueError, match="no feature column"):
         models.Select(("mt_",)).fit(X)
+
+
+# ---------------------------------------------------------------- metrics, checked against scikit-learn and by hand
+
+def _cohort(target="score"):
+    y = np.array([95.0, 75, 55, 45, 20, 5])
+    pred = np.array([95.0, 78, 40, 50, 30, 12])         # one prediction exactly on the at-risk line
+    return pd.DataFrame({"year": 2024, "y_true": y, "pred": pred, "risk": -pred, "base_pred": 60.0,
+                         "threshold": -50.0, "flag_share": 0.5, "n_train": 100, "target": target,
+                         "at_risk": [False, False, False, True, True, True],
+                         "dropout": [False, False, False, False, False, True]})
+
+
+def test_cohort_metrics_match_their_definitions():
+    from sklearn.metrics import average_precision_score, mean_absolute_error, r2_score, roc_auc_score
+    d = _cohort()
+    m = evaluate.cohort_metrics(d)
+    y, p, risk, at_risk = d["y_true"], d["pred"], d["risk"], d["at_risk"]
+    assert m["n"] == 6 and m["n_train"] == 100 and m["at_risk_share"] == 0.5
+    assert m["mae"] == pytest.approx(mean_absolute_error(y, p))
+    assert m["rmse"] == pytest.approx(np.sqrt(408 / 6))
+    assert m["r2"] == pytest.approx(r2_score(y, p))
+    assert m["mae_base"] == pytest.approx(27.5) and m["mae_gain"] == pytest.approx(1 - (40 / 6) / 27.5)
+    assert m["auc_at_risk"] == pytest.approx(roc_auc_score(at_risk, risk))
+    assert m["ap_at_risk"] == pytest.approx(average_precision_score(at_risk, risk))
+    assert m["auc_dropout"] == pytest.approx(roc_auc_score(d["dropout"], risk))
+    finished = ~d["dropout"]
+    assert m["auc_fail"] == pytest.approx(roc_auc_score(at_risk[finished], risk[finished]))
+    # Letters: true A C E F F F, predicted A C F E F F.
+    assert m["letter_exact"] == pytest.approx(4 / 6) and m["letter_within1"] == 1.0
+    # Flagged below 50 points (50 itself is not): rows 2, 4, 5.
+    assert (m["recall_at50"], m["precision_at50"], m["flagged_at50"]) == pytest.approx((2 / 3, 2 / 3, 0.5))
+    # risk >= -50: rows 2, 3, 4, 5.
+    assert (m["recall_tuned"], m["precision_tuned"], m["flagged_tuned"]) == pytest.approx((1.0, 0.75, 4 / 6))
+    # The riskiest half (strictly above the median rank): rows 2, 4, 5.
+    assert (m["recall_share"], m["precision_share"], m["flagged_share"]) == pytest.approx((2 / 3, 2 / 3, 0.5))
+
+
+def test_metrics_for_another_target_skip_letters_and_risk():
+    m = evaluate.cohort_metrics(_cohort(target="final_best"))
+    assert "mae" in m and not {"letter_exact", "auc_at_risk", "recall_share"} & set(m)
+
+
+def test_auc_and_average_precision_edge_cases():
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                  # no 0/0 on a cohort with one class
+        assert np.isnan(evaluate.auc(np.ones(4), np.arange(4.0)))
+        assert np.isnan(evaluate.average_precision(np.zeros(4, dtype=bool), np.arange(4.0)))
+    assert evaluate.auc(np.array([0, 1, 0]), np.array([0.1, 0.9, 0.2])) == 1.0
+    assert evaluate.average_precision(np.array([0, 1, 0]), np.array([0.1, 0.2, 0.9])) == pytest.approx(0.5)
+
+
+def test_recall_threshold_is_the_largest_cut_reaching_the_target():
+    risk, at_risk = np.arange(100.0), np.arange(100) >= 80
+    assert evaluate._recall_threshold(risk, at_risk, recall=0.7) == 86.0      # flags 86..99: 14 of 20
+    assert np.isnan(evaluate._recall_threshold(risk, np.zeros(100, dtype=bool)))
+
+
+def test_the_test_cohort_itself_is_refused_for_training():
+    with pytest.raises(ValueError, match="earlier cohorts"):
+        evaluate._check_split(pd.DataFrame({"year": [2021, 2023]}), 2023)
+
+
+def test_predictions_are_numbered_from_zero_and_in_cohort_reports_its_training_size(tiny):
+    preds = evaluate.run("ridge", tiny.build("pre_midterm"), tiny.targets, scheme="in_cohort", test_years=(2023, 2024))
+    assert preds.index.equals(pd.RangeIndex(len(preds)))
+    assert (preds["n_train"] == 48).all()                  # 4 of 5 folds of 60 students
+
+
+def test_tuned_flagging_finds_most_at_risk_students(tiny):
+    s = evaluate.summarise(evaluate.run("ridge", tiny.build("pre_midterm"), tiny.targets, test_years=YEARS))
+    assert s["recall_tuned"].mean() > 0.5 and s["recall_share"].mean() > 0.5
+
+
+def test_wins_count_strict_improvements_in_either_direction():
+    s = pd.DataFrame({"checkpoint": "early", "year": [2022, 2023, 2024] * 2, "model": ["m"] * 3 + ["ridge"] * 3,
+                      "mae": [9.0, 10.0, 12.0, 10.0, 10.0, 11.0], "auc_at_risk": [0.9, 0.8, 0.7, 0.8, 0.8, 0.8]})
+    lower = evaluate.wins(s, "m").iloc[0]
+    assert (lower["wins"], lower["cohorts"]) == (1, 3)                 # the tie is not a win
+    assert evaluate.wins(s, "m", metric="auc_at_risk", lower_is_better=False).iloc[0]["wins"] == 1

@@ -116,7 +116,6 @@ def _activity(k: Known, roster: pd.DataFrame, course_runs: pd.DataFrame) -> pd.D
     never = out["act_n_events"].isna()
     out["act_days_since_last"] = out["act_days_since_last"].where(~never, elapsed_days)
     out["act_first_day"] = out["act_first_day"].where(~never, elapsed_days)
-    out["act_hw_lead_median_h"] = out["act_hw_lead_median_h"].fillna(0)
     out = out.fillna(0)
 
     mean = out["act_n_events"] / weeks

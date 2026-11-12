@@ -57,3 +57,12 @@ def test_course_score_is_the_documented_formula_in_2023():
     formula = 0.4 * t["midterm_best"].fillna(0) + 0.4 * t["final_best"].fillna(0) + hw.reindex(t.index).fillna(0) / 60
     have = g.set_index("actor_id")["course_numeric_grade"].dropna()
     assert np.allclose(formula.loc[have.index], have, atol=0.02)
+
+
+def test_role_filter_keeps_only_that_role():
+    assert set(clean.events(role="teacher")["actor_role"]) == {"teacher"}
+
+
+def test_strict_rule_hides_scores_not_yet_graded_at_the_midterm():
+    strict, loose = features.build("pre_midterm"), features.build("pre_midterm", scores_known_at_deadline=True)
+    assert strict["hw_known_frac"].mean() < loose["hw_known_frac"].mean()
