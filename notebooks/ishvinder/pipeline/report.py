@@ -99,59 +99,73 @@ def _signed(x, d=1) -> str:
     return "–" if pd.isna(x) else f"{x:+.{d}f}".replace("-", "−")
 
 
+def _inline(s: str) -> str:
+    s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", _e(s))
+    return re.sub(r"`(.+?)`", r"<code>\1</code>", s)
+
+
+class _Html:
+    """HTML built line by line: an open paragraph and a stack of open lists."""
+
+    def __init__(self):
+        self.out: list[str] = []
+        self.para: list[str] = []
+        self.depth = 0
+
+    def flush(self):
+        if self.para:
+            self.out.append(f"<p>{_inline(' '.join(self.para))}</p>")
+            self.para.clear()
+
+    def close_lists(self, to: int = 0):
+        while self.depth > to:
+            self.out.append("</li></ul>")
+            self.depth -= 1
+
+    def item(self, indent: str, content: str):
+        self.flush()
+        level = len(indent) // 2 + 1
+        if level > self.depth:
+            self.out.extend(["<ul><li>"] * (level - self.depth))
+            self.depth = level
+        else:
+            self.close_lists(level)
+            self.out.append("</li><li>")
+        self.out.append(_inline(content))
+
+    def heading(self, line: str):
+        self.flush()
+        self.close_lists()
+        level = min(len(line) - len(line.lstrip("#")) + 1, 4)
+        self.out.append(f"<h{level}>{_inline(line.lstrip('#').strip())}</h{level}>")
+
+    def line(self, line: str):
+        if bullet := re.match(r"^( *)- (.*)$", line):
+            self.item(*bullet.groups())
+        elif self.depth and line.startswith("  ") and line.strip():
+            self.out.append(" " + _inline(line.strip()))            # continuation of a bullet
+        elif line.startswith("#"):
+            self.heading(line)
+        elif not line.strip():
+            self.flush()
+            self.close_lists()
+        else:
+            self.close_lists()
+            self.para.append(line.strip())
+
+    def html(self) -> str:
+        self.flush()
+        self.close_lists()
+        return "\n".join(self.out)
+
+
 def markdown(text: str) -> str:
     """The small Markdown subset findings.md uses: ## and ### headings, paragraphs, '-' bullets
     nested by two spaces, **bold**, `code`."""
-    def inline(s: str) -> str:
-        s = _e(s)
-        s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
-        return re.sub(r"`(.+?)`", r"<code>\1</code>", s)
-
-    out, para, depth = [], [], 0
-
-    def flush():
-        if para:
-            out.append(f"<p>{inline(' '.join(para))}</p>")
-            para.clear()
-
-    def close_lists(to: int):
-        nonlocal depth
-        while depth > to:
-            out.append("</li></ul>")
-            depth -= 1
-
-    def item(indent: str, content: str):
-        nonlocal depth
-        flush()
-        level = len(indent) // 2 + 1
-        if level > depth:
-            out.extend(["<ul><li>"] * (level - depth))
-            depth = level
-        else:
-            close_lists(level)
-            out.append("</li><li>")
-        out.append(inline(content))
-
+    doc = _Html()
     for raw in text.splitlines():
-        line = raw.rstrip()
-        if bullet := re.match(r"^( *)- (.*)$", line):
-            item(*bullet.groups())
-        elif depth and line.startswith("  ") and line.strip():
-            out.append(" " + inline(line.strip()))            # continuation of a bullet
-        elif line.startswith("#"):
-            flush()
-            close_lists(0)
-            level = min(len(line) - len(line.lstrip("#")) + 1, 4)
-            out.append(f"<h{level}>{inline(line.lstrip('#').strip())}</h{level}>")
-        elif not line.strip():
-            flush()
-            close_lists(0)
-        else:
-            close_lists(0)
-            para.append(line.strip())
-    flush()
-    close_lists(0)
-    return "\n".join(out)
+        doc.line(raw.rstrip())
+    return doc.html()
 
 
 def _table(head: list[str], rows: list[list[str]], cls: str = "") -> str:
