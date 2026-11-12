@@ -120,19 +120,22 @@ def markdown(text: str) -> str:
             out.append("</li></ul>")
             depth -= 1
 
+    def item(indent: str, content: str):
+        nonlocal depth
+        flush()
+        level = len(indent) // 2 + 1
+        if level > depth:
+            out.extend(["<ul><li>"] * (level - depth))
+            depth = level
+        else:
+            close_lists(level)
+            out.append("</li><li>")
+        out.append(inline(content))
+
     for raw in text.splitlines():
         line = raw.rstrip()
-        bullet = re.match(r"^( *)- (.*)$", line)
-        if bullet:
-            flush()
-            level = len(bullet.group(1)) // 2 + 1
-            if level > depth:
-                out.extend(["<ul><li>"] * (level - depth))
-                depth = level
-            else:
-                close_lists(level)
-                out.append("</li><li>")
-            out.append(inline(bullet.group(2)))
+        if bullet := re.match(r"^( *)- (.*)$", line):
+            item(*bullet.groups())
         elif depth and line.startswith("  ") and line.strip():
             out.append(" " + inline(line.strip()))            # continuation of a bullet
         elif line.startswith("#"):
