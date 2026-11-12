@@ -8,8 +8,13 @@ uv run python notebooks/ishvinder/scripts/run_all.py           # raw data -> fea
 uv run python notebooks/ishvinder/scripts/run_all.py --quick   # smoke test: 3 models, 20 s, output in reports/quick/
 uv run python notebooks/ishvinder/scripts/results_page.py --log "what changed"   # add the run to the results page log
 uv run pytest notebooks/ishvinder/tests                        # the real-data tests skip when the dataset is absent
-uv run pytest -m slow                                          # also run_all.py --quick end to end (20 s)
+uv run pytest -m slow                                          # also run_all.py --quick and every notebook here (1.5 min)
+uv run jupyter lab notebooks/ishvinder                         # the notebooks; in VS Code, pick the .venv kernel
 ```
+
+Work in the question notebooks: they call the modules in `pipeline/` and draw tables and figures inline. Code that
+the full run or another notebook needs goes into a module; the setup cell's autoreload picks up an edit without a
+kernel restart.
 
 ```python
 sys.path.insert(0, str(paths.REPO_ROOT / "notebooks" / "ishvinder"))   # in a notebook, after the setup cell
@@ -34,7 +39,7 @@ trends.period_tests()                        # question 1: tests across the four
 | `evaluate` | Walk-forward schemes, metrics, bootstrap intervals |
 | `trends` | Question 1 tables and tests; homework-to-exam link per year |
 | `drift` | Question 3: cohort offset vs ordering error, feature correlations per year, SHAP by period |
-| `figures` | Report figures from `reports/tables/` |
+| `figures` | Report figures: each function takes a table and returns the figure; `all_figures` writes them as PNG |
 | `synth` | Synthetic dataset in the real format, for tests |
 
 
@@ -46,6 +51,7 @@ notebooks/ishvinder/
 ├── mappings/             event_actions.csv: (component, event name) -> action, hand-edited
 ├── reports/              tables/, figures/, results.html, findings.md (hand-written), results_log.csv
 ├── tests/                pipeline tests on a synthetic dataset, plus real-data checks
+├── q1_activity_trends.ipynb, q2_prediction.ipynb, q3_drift.ipynb   one per research question, computed live
 ├── run_pipeline.ipynb    shows the last full run's results; optional tests and smoke run
 └── 01_data_walkthrough.ipynb
 ```
