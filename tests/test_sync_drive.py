@@ -58,11 +58,15 @@ def test_pull_replaces_old_copies_keeps_drive_only_files_and_stops_on_edits(tmp_
 
     # Colab saved outputs into the notebook: not an edit. A file removed from the repo leaves Drive.
     (drive / "notebooks" / "n.ipynb").write_text(notebook("x = 1", [{"output_type": "stream", "text": "1"}]))
-    commit(origin, {"src/a.py": "newer\n", "src/b.py": None}, "two")
+    commit(origin, {"src/a.py": "newer\n", "src/b.py": None, "notebooks/n.ipynb": None,
+                    "notebooks/me/n.ipynb": notebook("x = 1")}, "two")
+    (drive / "notebooks" / "empty_by_choice").mkdir()
     r = sync(drive, origin, state)
     assert r.returncode == 0, r.stderr
     assert (drive / "src" / "a.py").read_text() == "newer\n"
     assert not (drive / "src" / "b.py").exists()
+    assert (drive / "notebooks" / "me" / "n.ipynb").is_file() and not (drive / "notebooks" / "n.ipynb").exists()
+    assert (drive / "notebooks" / "empty_by_choice").is_dir()     # folders the pull did not empty stay
 
     # A code edit made on Drive stops the pull and is kept.
     (drive / "src" / "a.py").write_text("edited on drive\n")

@@ -132,6 +132,10 @@ def main() -> None:
             run("rclone", "copy", tmp, dest, *colab, "--files-from-raw", "-", data="\n".join(notebooks).encode())
     if gone:
         run("rclone", "delete", dest, "--files-from-raw", "-", data="\n".join(gone).encode())
+        # Folders this pull emptied go too, deepest first; rmdir leaves any folder that still holds something.
+        emptied = {str(parent) for p in gone for parent in Path(p).parents if str(parent) != "."}
+        for folder in sorted(emptied, key=lambda f: -f.count("/")):
+            subprocess.run(["rclone", "rmdir", dest + folder], capture_output=True)
     git("update-ref", "refs/synced", target)
     print("Drive folder now at", git("log", "-1", "--format=%h %s", target).decode().strip())
 
