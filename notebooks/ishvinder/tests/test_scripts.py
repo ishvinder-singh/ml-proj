@@ -1,13 +1,14 @@
 """scripts/: the first-draft event mapping and the list of configurations run_all scores."""
 
 import sys
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from pipeline import HOME, checkpoints, models, report
 
-sys.path.insert(0, str(HOME / "scripts"))
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
 import build_event_actions  # noqa: E402
 import run_all  # noqa: E402

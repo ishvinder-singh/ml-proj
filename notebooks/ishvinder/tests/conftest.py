@@ -6,7 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # notebooks/ishvinder: the pipeline package
+sys.path.insert(0, str(Path(__file__).parents[1]))   # notebooks/ishvinder: the pipeline package (not resolved:
+                                                     # mutation workers link this file to the original tree)
 
 from pipeline import checkpoints, clean, features, homework, synth, targets
 

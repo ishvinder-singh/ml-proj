@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "sync_drive.py"
+SCRIPT = Path(__file__).parents[1] / "scripts" / "sync_drive.py"
 _spec = importlib.util.spec_from_file_location("sync_drive", SCRIPT)
 sync_drive = sys.modules["sync_drive"] = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sync_drive)
