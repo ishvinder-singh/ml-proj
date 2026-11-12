@@ -19,17 +19,16 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from .report import MODELS  # noqa: E402  (report does not import this module)
+from .checkpoints import PREDICTION as CHECKPOINTS  # noqa: E402
+from .report import BEST, MODELS, headline  # noqa: E402  (report does not import this module)
+from .trends import PERIODS  # noqa: E402
 
-SERIES =("#2a78d6", "#eb6834", "#1baf7a", "#eda100")
+SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100")
 SURFACE, INK, INK_2, MUTED, BASELINE, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#898781", "#c3c2b7", "#ecebe7"
 CHECKPOINT_LABELS = {"early": "2nd homework\ndeadline", "pre_midterm": "Before\nmidterm",
                      "post_midterm": "Midterm\ngraded", "pre_final": "Before\nfinal"}
-CHECKPOINTS = tuple(CHECKPOINT_LABELS)
 PERIOD_LABELS = {"pre_covid": "In person 2019", "remote": "Remote 2020–21", "hybrid": "Hybrid 2022–24",
                  "in_person_streamed": "In person, streamed 2025–26"}
-PERIOD_OF = {2019: "pre_covid", 2020: "remote", 2021: "remote", 2022: "hybrid", 2023: "hybrid", 2024: "hybrid",
-             2025: "in_person_streamed", 2026: "in_person_streamed"}
 DELIVERY = {"in_person": "in person", "remote": "remote", "hybrid": "hybrid"}
 
 plt.rcParams.update({
@@ -43,13 +42,17 @@ plt.rcParams.update({
 })
 
 
-def _finish(fig, ax, title: str, subtitle: str, path: Path) -> Path:
-    ax.set_title(title, pad=22)
-    ax.text(0, 1.02, subtitle, transform=ax.transAxes, color=INK_2, fontsize=9, va="bottom")
+def _save(fig, path: Path) -> Path:
     fig.tight_layout()
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     return path
+
+
+def _finish(fig, ax, title: str, subtitle: str, path: Path) -> Path:
+    ax.set_title(title, pad=22)
+    ax.text(0, 1.02, subtitle, transform=ax.transAxes, color=INK_2, fontsize=9, va="bottom")
+    return _save(fig, path)
 
 
 def _end_labels(ax, x, series: dict[str, np.ndarray], fmt="{:.0f}", min_gap=None):
@@ -75,6 +78,17 @@ def _lines(ax, x, series: dict[str, np.ndarray], labels=None, fmt="{:.0f}"):
     ax.legend(loc="upper left", bbox_to_anchor=(0, -0.18), ncol=len(series))
 
 
+def _by_checkpoint(series: dict[str, np.ndarray], ylim: tuple[float, float], ylabel: str, fmt: str):
+    """One labelled line per series across the prediction checkpoints."""
+    fig, ax = plt.subplots(figsize=(8, 4.4))
+    x = np.arange(len(CHECKPOINTS))
+    ax.set_ylim(*ylim)
+    _lines(ax, x, series, [CHECKPOINT_LABELS[c] for c in CHECKPOINTS], fmt=fmt)
+    ax.set_ylabel(ylabel)
+    ax.set_xlim(-0.3, len(x) - 0.3)
+    return fig, ax
+
+
 def events_per_student(tables: Path, out: Path) -> Path:
     d = pd.read_csv(tables / "q1_yearly.csv")
     fig, ax = plt.subplots(figsize=(8, 4))
@@ -96,7 +110,7 @@ def weekly_by_period(tables: Path, out: Path) -> Path:
     w = pd.read_csv(tables / "q1_weekly_student.csv")
     per_year = w.groupby(["year", "course_week"])["per_student"].sum().unstack(fill_value=0)
     per_year = per_year.loc[:, per_year.columns <= 19]
-    by_period = per_year.groupby(per_year.index.map(PERIOD_OF)).mean()
+    by_period = per_year.groupby(per_year.index.map(PERIODS)).mean()
     fig, ax = plt.subplots(figsize=(8, 4.2))
     x = by_period.columns.to_numpy()
     series = {PERIOD_LABELS[p]: by_period.loc[p].to_numpy() for p in PERIOD_LABELS if p in by_period.index}
@@ -109,10 +123,6 @@ def weekly_by_period(tables: Path, out: Path) -> Path:
     return _finish(fig, ax, "From week 3, remote and hybrid years were busier, with sharper exam-week peaks",
                    "Student events per enrolled student by course week, mean of the years in each period. Exam events excluded",
                    out / "q1_weekly_by_period.png")
-
-
-def _headline(m: pd.DataFrame) -> pd.DataFrame:
-    return m[(m["variant"] == "strict") & (m["target"] == "score") & (m["scaling"] == "rank")]
 
 
 def _label(model: str) -> str:
@@ -137,53 +147,36 @@ def offset_title(d: pd.DataFrame) -> str:
 
 
 def mae_by_checkpoint(tables: Path, out: Path, best: str) -> Path:
-    m = _headline(pd.read_csv(tables / "metrics_mean.csv"))
-    pick = lambda model, scheme="all_prior": (m[(m["model"] == model) & (m["scheme"] == scheme)  # noqa: E731
-                                             & (m["feature_set"] == "combined")].set_index("checkpoint")["mae"]
-                                             .reindex(CHECKPOINTS).to_numpy())
+    m = pd.read_csv(tables / "metrics_mean.csv")
+
+    def pick(model, **settings):
+        return headline(m, model, **settings)["mae"].to_numpy()
+
     series = {"Training-mean baseline": pick("mean"), "Ridge": pick("ridge"), _label(best): pick(best)}
-    ceiling = pick(best, "in_cohort")
+    ceiling = pick(best, scheme="in_cohort")
     if not np.isnan(ceiling).all():
         series["Trained on the test cohort only (5-fold)"] = ceiling
-    fig, ax = plt.subplots(figsize=(8, 4.4))
-    x = np.arange(len(CHECKPOINTS))
-    ax.set_ylim(0, 23)
-    _lines(ax, x, series, [CHECKPOINT_LABELS[c] for c in CHECKPOINTS], fmt="{:.1f}")
-    ax.set_ylabel("Mean absolute error (score points)")
-    ax.set_xlim(-0.3, len(x) - 0.3)
+    fig, ax = _by_checkpoint(series, (0, 23), "Mean absolute error (score points)", "{:.1f}")
     return _finish(fig, ax, error_title(pick(best)),
                    "MAE on test cohorts 2022–2026, trained on all earlier cohorts. One letter grade = 10 points",
                    out / "q2_mae_by_checkpoint.png")
 
 
 def at_risk_auc(tables: Path, out: Path, best: str) -> Path:
-    m = _headline(pd.read_csv(tables / "metrics_mean.csv"))
-    r = m[(m["model"] == best) & (m["scheme"] == "all_prior") & (m["feature_set"] == "combined")] \
-        .set_index("checkpoint").reindex(CHECKPOINTS)
+    r = headline(pd.read_csv(tables / "metrics_mean.csv"), best)
     series = {"Dropout vs rest": r["auc_dropout"].to_numpy(), "All at risk (F or no grade)": r["auc_at_risk"].to_numpy(),
               "F vs pass, among finishers": r["auc_fail"].to_numpy()}
-    fig, ax = plt.subplots(figsize=(8, 4.4))
-    x = np.arange(len(CHECKPOINTS))
-    ax.set_ylim(0.5, 1.0)
-    _lines(ax, x, series, [CHECKPOINT_LABELS[c] for c in CHECKPOINTS], fmt="{:.2f}")
-    ax.set_ylabel("ROC AUC")
-    ax.set_xlim(-0.3, len(x) - 0.3)
+    fig, ax = _by_checkpoint(series, (0.5, 1.0), "ROC AUC", "{:.2f}")
     return _finish(fig, ax, "Dropouts are easy to spot early; students who stay and fail are not",
                    f"{_label(best)} ROC AUC on test cohorts 2022–2026 (0.5 = chance)", out / "q2_at_risk_auc.png")
 
 
 def feature_sets(tables: Path, out: Path, best: str) -> Path:
-    m = _headline(pd.read_csv(tables / "metrics_mean.csv"))
-    r = m[(m["model"] == best) & (m["scheme"] == "all_prior")]
-    series = {label: (r[r["feature_set"] == fs].set_index("checkpoint")["mae_gain"].reindex(CHECKPOINTS) * 100).to_numpy()
+    m = pd.read_csv(tables / "metrics_mean.csv")
+    series = {label: headline(m, best, feature_set=fs)["mae_gain"].to_numpy() * 100
               for fs, label in (("activity", "Clicks only"), ("homework", "Homework (+ midterm) only"),
                                 ("combined", "Both"))}
-    fig, ax = plt.subplots(figsize=(8, 4.4))
-    x = np.arange(len(CHECKPOINTS))
-    ax.set_ylim(0, 60)
-    _lines(ax, x, series, [CHECKPOINT_LABELS[c] for c in CHECKPOINTS], fmt="{:.0f}%")
-    ax.set_ylabel("MAE reduction vs training mean (%)")
-    ax.set_xlim(-0.3, len(x) - 0.3)
+    fig, ax = _by_checkpoint(series, (0, 60), "MAE reduction vs training mean (%)", "{:.0f}%")
     return _finish(fig, ax, "Clicks add little once homework scores are known",
                    f"{_label(best)}, test cohorts 2022–2026", out / "q2_feature_sets.png")
 
@@ -237,11 +230,7 @@ def homework_vs_exam(tables: Path, out: Path) -> Path:
     b.set_title("Homework–exam correlation: no clear trend", pad=10)
     b.text(0, -0.2, "Dots: estimate. Bars: 95% bootstrap interval. Students who sat the final.",
            transform=b.transAxes, fontsize=8, color=INK_2)
-    fig.tight_layout()
-    path = out / "q3_homework_vs_exam.png"
-    fig.savefig(path, bbox_inches="tight")
-    plt.close(fig)
-    return path
+    return _save(fig, out / "q3_homework_vs_exam.png")
 
 
 NICE = {
@@ -277,7 +266,7 @@ def shap_periods(tables: Path, out: Path, checkpoint: str = "pre_midterm", top: 
                    out / "q3_shap_by_period.png")
 
 
-def all_figures(tables: Path, out: Path, best: str = "ensemble_hurdle") -> list[Path]:
+def all_figures(tables: Path, out: Path, best: str = BEST) -> list[Path]:
     out.mkdir(parents=True, exist_ok=True)
     made = [events_per_student(tables, out), weekly_by_period(tables, out), mae_by_checkpoint(tables, out, best),
             at_risk_auc(tables, out, best), feature_sets(tables, out, best), homework_vs_exam(tables, out),

@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from tcs.paths import TZ
+from .targets import LETTERS, letter_index
 
 _COURSE = "Course: Theoretical Computer Science (LTAT.04.001)"
 _BROWSE = [("System", "Course viewed", _COURSE), ("URL", "Course module viewed", "URL: Lecture and tutorial notes (in English)"),
@@ -42,10 +43,6 @@ class Raw:
 def _ts(values) -> pd.Series:
     return (pd.Series(pd.to_datetime(values)).dt.floor("s")
             .dt.tz_localize(TZ, nonexistent="shift_forward", ambiguous=True).astype(f"datetime64[us, {TZ}]"))
-
-
-def _letter(score: float) -> str:
-    return "FEDCBA"[int(np.searchsorted([50, 60, 70, 80, 90], score, side="right"))]
 
 
 def dataset(years=(2021, 2022, 2023), n_students: int = 80, seed: int = 0, events_scale: float = 1.0) -> Raw:
@@ -104,7 +101,7 @@ def dataset(years=(2021, 2022, 2023), n_students: int = 80, seed: int = 0, event
                 fe = float(np.clip(65 + 14 * ability + 5 * engagement + rng.normal(0, 8), 0, 110))
                 g["midterm_attempt_1_eng"], g["final_exam_attempt_1_eng"] = round(mt, 1), round(fe, 1)
                 total = round(0.4 * mt + 0.4 * fe + hw_total / (N_HOMEWORK * 100) * 20, 2)
-                g["course_numeric_grade"], g["course_letter_grade"] = total, _letter(total)
+                g["course_numeric_grade"], g["course_letter_grade"] = total, LETTERS[letter_index(total)]
                 ev_rows.append((year, run, midterm + pd.Timedelta(days=4), "T", sid,
                                 "Assignment: Midterm exam (English version)", "Assignment",
                                 "The submission has been graded.", "teacher"))

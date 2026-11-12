@@ -27,12 +27,13 @@ import numpy as np
 import pandas as pd
 
 from tcs import load
+from tcs.paths import TZ
 from . import HOME
 
 ACTIONS_CSV = HOME / "mappings" / "event_actions.csv"
 NOISE_ACTIONS = ("system", "duplicate")
-STUDENT_CATEGORIES = ("homework", "notes", "slides", "recording", "live_session", "forum", "grade_view",
-                      "course_page", "solutions", "exam_prep", "other")
+SUBMIT_EVENTS = ("A submission has been submitted.", "Quiz attempt submitted", "Quiz submitted automatically")
+GRADE_EVENTS = ("The submission has been graded.", "Question manually graded")
 
 # First match wins. Checked against the full context string, e.g. "Quiz: Homework assignment 3 (Estonian version)".
 _RESOURCE_RULES: list[tuple[str, str]] = [
@@ -87,7 +88,7 @@ def homework_deadlines(calendar: pd.DataFrame) -> pd.DataFrame:
         "year": hw["year"].to_numpy(),
         "homework_no": hw["activity_name"].str.extract(r"(\d+)")[0].astype(int).to_numpy(),
         "deadline": hw["end_time"].to_numpy(),
-    }).assign(deadline=lambda d: pd.to_datetime(d["deadline"], utc=True).dt.tz_convert("Europe/Tallinn"))
+    }).assign(deadline=lambda d: pd.to_datetime(d["deadline"], utc=True).dt.tz_convert(TZ))
 
 
 def annotate(events: pd.DataFrame, calendar: pd.DataFrame, course_runs: pd.DataFrame,

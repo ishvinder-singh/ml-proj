@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import evaluate
+
 BEST = "ensemble_hurdle"
 HEADLINE = {"variant": "strict", "target": "score", "scheme": "all_prior", "feature_set": "combined",
             "scaling": "rank"}
@@ -45,12 +47,18 @@ FIGURES = [
 ]
 
 
-def headline(metrics: pd.DataFrame, model: str = BEST) -> pd.DataFrame:
-    """Rows of `metrics` (metrics_mean.csv) for the headline configuration, indexed by checkpoint."""
-    m = metrics
-    for k, v in HEADLINE.items():
-        m = m[m[k] == v]
-    return m[m["model"] == model].set_index("checkpoint").reindex(list(CHECKPOINTS))
+def select(table: pd.DataFrame, **settings) -> pd.DataFrame:
+    """Rows of a predictions or metrics table in the headline configuration. `settings` replace
+    headline settings or add filters such as model="ridge"; a setting given as None is not filtered."""
+    for k, v in (HEADLINE | settings).items():
+        if v is not None:
+            table = table[table[k] == v]
+    return table
+
+
+def headline(metrics: pd.DataFrame, model: str = BEST, **settings) -> pd.DataFrame:
+    """Rows of `metrics` (metrics_mean.csv) for `model` in the headline configuration, indexed by checkpoint."""
+    return select(metrics, model=model, **settings).set_index("checkpoint").reindex(list(CHECKPOINTS))
 
 
 def log_iteration(tables: Path, log_path: Path, change: str, model: str = BEST) -> pd.DataFrame:
@@ -191,31 +199,32 @@ def _log_section(log: pd.DataFrame) -> str:
                    "AUC before midterm", "Recall before midterm", "Within one before midterm"], rows, "num log")
 
 
+def _wins_over_ridge(by_cohort: pd.DataFrame, models) -> dict[tuple[str, str], tuple[int, int]]:
+    """(model, checkpoint) -> (test cohorts where the model beats ridge, test cohorts)."""
+    present = set(by_cohort["model"])
+    out = {}
+    for model in [m for m in models if m != "ridge" and m in present and "ridge" in present]:
+        for r in evaluate.wins(by_cohort, model).itertuples():
+            out[model, r.checkpoint] = (int(r.wins), int(r.cohorts))
+    return out
+
+
+def _mae_cell(mae: float, lowest: bool, wins: tuple[int, int] | None) -> str:
+    v = _num(mae, 2)
+    if lowest:
+        v = f"<strong>{v}</strong>"
+    if wins:
+        v += f' <span class="wins {"pass" if wins[0] >= evaluate.KEEP_WINS else ""}">{wins[0]}/{wins[1]}</span>'
+    return v
+
+
 def _models_section(metrics: pd.DataFrame, by_cohort: pd.DataFrame) -> str:
-    m = metrics.copy()
-    for k, v in HEADLINE.items():
-        m = m[m[k] == v]
-    m = m[m["model"].isin(MODELS)]
-    mae = m.pivot_table(index="model", columns="checkpoint", values="mae").reindex(columns=list(CHECKPOINTS))
-    mae = mae.reindex([k for k in MODELS if k in mae.index])
-    s = by_cohort.copy()
-    for k, v in HEADLINE.items():
-        s = s[s[k] == v]
-    wide = s.pivot_table(index=["checkpoint", "year"], columns="model", values="mae")
-    best = mae.idxmin()
-    rows = []
-    for model, r in mae.iterrows():
-        cells = [_e(MODELS[model])]
-        for c in CHECKPOINTS:
-            v = _num(r[c], 2)
-            if model == best[c]:
-                v = f"<strong>{v}</strong>"
-            if model != "ridge" and "ridge" in wide and model in wide and c in wide.index.get_level_values(0):
-                w = wide.loc[c]
-                wins = int((w[model] < w["ridge"]).sum())
-                v += f' <span class="wins {"pass" if wins >= 4 else ""}">{wins}/{len(w)}</span>'
-            cells.append(v)
-        rows.append(cells)
+    mae = select(metrics).pivot_table(index="model", columns="checkpoint", values="mae")
+    mae = mae.reindex(index=[k for k in MODELS if k in mae.index], columns=list(CHECKPOINTS))
+    wins = _wins_over_ridge(select(by_cohort), mae.index)
+    lowest = mae.idxmin()
+    rows = [[_e(MODELS[model]), *(_mae_cell(r[c], model == lowest[c], wins.get((model, c))) for c in CHECKPOINTS)]
+            for model, r in mae.iterrows()]
     return _table(["Model", *CHECKPOINTS.values()], rows, "num models")
 
 
@@ -265,7 +274,8 @@ def page(reports: Path, model: str = BEST) -> str:
         sections.append(("findings", "Findings", markdown(findings.read_text())))
     sections.append(("models", "Models compared", "<p class=\"lede\">Average error in points. Bold is the "
                      "lowest per checkpoint. The tag counts test cohorts where the model beats ridge; a model is "
-                     "kept only at 4 of 5 or more.</p>" + _models_section(metrics, by_cohort)))
+                     f"kept only at {evaluate.KEEP_WINS} of {len(evaluate.TEST_YEARS)} or more.</p>"
+                     + _models_section(metrics, by_cohort)))
     if offset.is_file():
         sections.append(("offset", "Cohort offset", "<p class=\"lede\">Offset is the cohort's mean predicted minus "
                          "true score. Removing it leaves the error from ranking students wrongly.</p>"

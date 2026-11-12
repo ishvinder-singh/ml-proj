@@ -61,7 +61,6 @@ def shap_by_period(X: pd.DataFrame, T: pd.DataFrame, periods=PERIODS, scaling: s
     explained on those same cohorts. A feature whose share of importance moves between periods
     is one whose link to the score changed."""
     import shap
-    from lightgbm import LGBMRegressor
 
     d = X.merge(T[[*KEY, "score"]], on=KEY)
     cols = ["year", *columns(X, feature_set)]
@@ -70,7 +69,7 @@ def shap_by_period(X: pd.DataFrame, T: pd.DataFrame, periods=PERIODS, scaling: s
         part = d[d["year"].isin(years)]
         scaler = models.CohortScaler(scaling).fit(part[cols])
         Z = scaler.transform(part[cols])
-        model = models._lgbm("mae", LGBMRegressor).fit(Z, part["score"])
+        model = models.lgbm("mae").fit(Z, part["score"])
         values = shap.TreeExplainer(model).shap_values(Z)
         imp = np.abs(values).mean(axis=0)
         rows += [{"period": name, "feature": f, "mean_abs_shap": v, "share": v / imp.sum()}

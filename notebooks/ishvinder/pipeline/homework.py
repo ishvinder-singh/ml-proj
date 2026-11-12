@@ -24,6 +24,7 @@ import numpy as np
 import pandas as pd
 
 from tcs import load
+from tcs.paths import TZ
 from . import clean
 
 FULL_MARKS = 100
@@ -35,8 +36,6 @@ KNOWN_RULES = {
                          "(Quiz manual grading does not name the student)",
     "deadline": "no grading events: auto-graded quiz, score visible when the quiz closes",
 }
-_SUBMIT_EVENTS = ("A submission has been submitted.", "Quiz attempt submitted", "Quiz submitted automatically")
-_GRADE_EVENTS = ("The submission has been graded.", "Question manually graded")
 
 
 def build(events: pd.DataFrame, grades: pd.DataFrame, calendar: pd.DataFrame) -> pd.DataFrame:
@@ -68,7 +67,7 @@ def build(events: pd.DataFrame, grades: pd.DataFrame, calendar: pd.DataFrame) ->
                     .sort_values("n").drop_duplicates(key, keep="last")[key + ["tool"]])
     out = out.merge(tool, on=key, how="left")
 
-    sub = students[students["event_name"].isin(_SUBMIT_EVENTS)]
+    sub = students[students["event_name"].isin(clean.SUBMIT_EVENTS)]
     first_sub = (sub.groupby(key + ["actor_id"])["event_time"].agg(submitted_at="min", n_submits="size")
                     .reset_index())
     out = out.merge(first_sub, on=key + ["actor_id"], how="left")
@@ -77,7 +76,7 @@ def build(events: pd.DataFrame, grades: pd.DataFrame, calendar: pd.DataFrame) ->
     out["submitted_at"] = out["submitted_at"].where(~no_event, out["deadline"])
     out["submit_logged"] = ~no_event & out["submitted_at"].notna()
 
-    graded = hw_ev[hw_ev["event_name"].isin(_GRADE_EVENTS)].merge(deadlines, on=key)
+    graded = hw_ev[hw_ev["event_name"].isin(clean.GRADE_EVENTS)].merge(deadlines, on=key)
     # Regrading weeks later must not push known_at past the first release.
     graded = graded[graded["event_time"] <= graded["deadline"] + pd.Timedelta(days=GRADING_WINDOW_DAYS)]
     per_student = (graded[graded["affected_actor_id"].notna()]
@@ -88,7 +87,7 @@ def build(events: pd.DataFrame, grades: pd.DataFrame, calendar: pd.DataFrame) ->
                     .groupby(key)["ns"].quantile(GRADING_QUANTILE).rename("known_hw").reset_index())
     unit = str(graded["event_time"].dt.unit) if len(graded) else "us"
     per_hw["known_hw"] = pd.to_datetime(per_hw["known_hw"].astype("int64"), unit=unit, utc=True) \
-                           .dt.tz_convert("Europe/Tallinn")
+                           .dt.tz_convert(TZ)
     out = out.merge(per_student, on=key + ["actor_id"], how="left").merge(per_hw, on=key, how="left")
 
     known = out["known_student"]

@@ -16,25 +16,21 @@ so it never replaces a full run's results.
 from __future__ import annotations
 
 import argparse
+import sys
 import time
 import warnings
+from pathlib import Path
 
 import pandas as pd
 from joblib import Parallel, delayed
-
-import sys
-from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # notebooks/ishvinder: the pipeline package
 
 from pipeline import HOME, checkpoints, drift, evaluate, features, figures, homework, models, report, targets, trends  # noqa: E402
 from tcs import paths  # noqa: E402
 
-REGRESSORS = [m for m in models.REGRESSORS]
-CLASSIFIERS = list(models.CLASSIFIERS)
 QUICK = ["mean", "ridge", "hurdle"]   # smoke test: does the code run end to end on this machine
 ABLATION = ["ridge", "lgbm"]
-BEST = "ensemble_hurdle"          # the model the report leads with
 
 
 def configs(quick: bool) -> list[dict]:
@@ -42,8 +38,6 @@ def configs(quick: bool) -> list[dict]:
     base = {"feature_set": "combined", "scaling": "rank", "scheme": "all_prior", "target": "score", "variant": "strict"}
     if quick:
         return [base | {"checkpoint": cp, "model": m} for cp in checkpoints.PREDICTION for m in QUICK]
-    all_models = REGRESSORS + CLASSIFIERS
-    ablation = ABLATION
     out: list[dict] = []
 
     def add(**kw):
@@ -52,9 +46,9 @@ def configs(quick: bool) -> list[dict]:
             out.append(cfg)
 
     for cp in checkpoints.PREDICTION:
-        for m in all_models:                                   # headline
+        for m in [*models.REGRESSORS, *models.CLASSIFIERS]:   # headline
             add(checkpoint=cp, model=m)
-        for m in ablation:
+        for m in ABLATION:
             for fs in ("activity", "homework"):                # what each feature set contributes
                 add(checkpoint=cp, model=m, feature_set=fs)
             for sc in ("none", "z", "rank_all"):               # how to make cohorts comparable
@@ -64,16 +58,16 @@ def configs(quick: bool) -> list[dict]:
                 add(checkpoint=cp, model=m, scheme=scheme, feature_set="homework")
                 add(checkpoint=cp, model=m, scheme=scheme, feature_set="activity")
         for fs in ("activity", "homework"):
-            add(checkpoint=cp, model=BEST, feature_set=fs)
+            add(checkpoint=cp, model=report.BEST, feature_set=fs)
         for scheme in ("previous_only", "in_cohort"):
-            add(checkpoint=cp, model=BEST, scheme=scheme)
-        add(checkpoint=cp, model=BEST, scaling="rank_all")
+            add(checkpoint=cp, model=report.BEST, scheme=scheme)
+        add(checkpoint=cp, model=report.BEST, scaling="rank_all")
         add(checkpoint=cp, model="logistic", scheme="in_cohort")
         add(checkpoint=cp, model="logistic", scheme="previous_only")
         add(checkpoint=cp, model="mean", scheme="previous_only")
         add(checkpoint=cp, model="ridge", variant="scores_at_deadline")   # cost of the strict known-at rule
     for cp in ("post_midterm", "pre_final"):                   # second target: the final exam itself
-        for m in ("mean", *ablation):
+        for m in ("mean", *ABLATION):
             add(checkpoint=cp, model=m, target="final_best")
             add(checkpoint=cp, model=m, target="final_best", feature_set="homework")
     return out
@@ -96,7 +90,7 @@ def main() -> None:
     reports = HOME / "reports"
     if args.quick:
         reports = reports / "quick"
-    best = "hurdle" if args.quick else BEST     # the quick run has no ensemble
+    best = "hurdle" if args.quick else report.BEST     # the quick run has no ensemble
     tables = reports / "tables"
     results.mkdir(exist_ok=True)
     tables.mkdir(parents=True, exist_ok=True)
@@ -123,10 +117,8 @@ def main() -> None:
     summary = evaluate.summarise(preds)
     summary.to_csv(tables / "metrics_by_cohort.csv", index=False)
     evaluate.average(summary).to_csv(tables / "metrics_mean.csv", index=False)
-    head = preds[(preds["scheme"] == "all_prior") & (preds["variant"] == "strict")
-                 & (preds["feature_set"] == "combined") & (preds["scaling"] == "rank")]
     if not args.quick:                         # confidence intervals: a third of the smoke run's time
-        evaluate.bootstrap(head).to_csv(tables / "metrics_ci.csv", index=False)
+        evaluate.bootstrap(report.select(preds, target=None)).to_csv(tables / "metrics_ci.csv", index=False)
     print(f"metrics written  {time.time() - t0:.0f}s")
 
     trends.yearly().to_csv(tables / "q1_yearly.csv", index=False)
@@ -136,12 +128,10 @@ def main() -> None:
     trends.teacher_yearly().to_csv(tables / "q1_teacher_yearly.csv", index=False)
     trends.homework_exam_link().to_csv(tables / "q3_homework_exam_link.csv", index=False)
 
-    base = preds[(preds["variant"] == "strict") & (preds["feature_set"] == "combined") & (preds["scaling"] == "rank")
-                 & (preds["target"] == "score")]
     parts = []
     for m in ("ridge", "lgbm", best):
-        deployed = base[(base["model"] == m) & (base["scheme"] == "all_prior")]
-        ceiling = base[(base["model"] == m) & (base["scheme"] == "in_cohort")]
+        deployed = report.select(preds, model=m)
+        ceiling = report.select(preds, model=m, scheme="in_cohort")
         if len(deployed) and len(ceiling):
             parts.append(drift.decompose(deployed, ceiling))
     if parts:

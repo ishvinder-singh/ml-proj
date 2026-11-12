@@ -20,6 +20,7 @@ from __future__ import annotations
 import pandas as pd
 
 from tcs import load
+from tcs.paths import TZ
 from . import clean
 
 PREDICTION = ("early", "pre_midterm", "post_midterm", "pre_final")
@@ -27,7 +28,6 @@ ALL = (*PREDICTION, "end")
 MIDTERM_FALLBACK_DAYS = 14
 MIDTERM_GRADING_WINDOW_DAYS = 21
 MIDTERM_GRADING_QUANTILE = 0.9
-_GRADE_EVENTS = ("The submission has been graded.", "Question manually graded")
 
 
 def _first(calendar: pd.DataFrame, activity_type: str, column: str) -> pd.Series:
@@ -40,7 +40,7 @@ def midterm_known_at(events: pd.DataFrame, calendar: pd.DataFrame) -> pd.Series:
     end = _first(calendar, "midterm_exam", "end_time")
     first_final = _first(calendar, "final_exam", "start_time")
     ctx = events["event_context"].fillna("")
-    graded = events[events["event_name"].isin(_GRADE_EVENTS)
+    graded = events[events["event_name"].isin(clean.GRADE_EVENTS)
                     & ctx.str.contains("midterm", case=False)
                     & ~ctx.str.contains("retake|sample", case=False)]
     out = {}
@@ -65,7 +65,7 @@ def resolve(name: str, events: pd.DataFrame, calendar: pd.DataFrame, course_runs
         return _first(calendar, "final_exam", "start_time").dt.normalize().rename("cutoff")
     if name == "end":
         end = course_runs.set_index("year")["course_end_date"] + pd.Timedelta(days=1)
-        return end.dt.tz_localize("Europe/Tallinn").rename("cutoff")
+        return end.dt.tz_localize(TZ).rename("cutoff")
     raise ValueError(f"unknown checkpoint {name!r}; choose from {ALL}")
 
 

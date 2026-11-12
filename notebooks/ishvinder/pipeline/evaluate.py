@@ -30,6 +30,7 @@ from .targets import RISK_THRESHOLD, letter_index
 SCHEMES = ("all_prior", "previous_only", "in_cohort")
 TEST_YEARS = (2022, 2023, 2024, 2025, 2026)
 RECALL_TARGET = 0.70
+KEEP_WINS = 4                 # a model is kept when it beats the reference in this many test cohorts
 IN_COHORT_FOLDS = 5
 IN_COHORT_REPEATS = 3
 
@@ -242,7 +243,7 @@ def average(summary: pd.DataFrame) -> pd.DataFrame:
 
 def wins(summary: pd.DataFrame, model: str, reference: str = "ridge", metric: str = "mae",
          lower_is_better: bool = True) -> pd.DataFrame:
-    """In how many test cohorts `model` beats `reference`. A model is kept when it wins 4 of 5."""
+    """In how many test cohorts `model` beats `reference`. A model is kept at KEEP_WINS or more."""
     by = [c for c in GROUP if c in summary.columns and c != "model"]
     wide = summary[summary["model"].isin([model, reference])].pivot_table(index=[*by, "year"], columns="model",
                                                                          values=metric)

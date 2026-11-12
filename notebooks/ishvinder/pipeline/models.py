@@ -28,6 +28,8 @@ from .targets import HURDLE_SCORE
 
 SCALINGS = ("none", "z", "rank", "rank_all")
 SEED = 0
+MAE = "neg_mean_absolute_error"     # grid-search scoring for regressors
+AUC = "roc_auc"                     # and for classifiers
 # Right-skewed counts: log before a linear model sees them.
 _LOG_COLUMNS = ("act_n_", "act_sessions", "act_active_days", "act_events_per_active_day",
                 "act_days_since_last", "act_first_day", "act_hw_lead_median_h", "hw_lead_median_h")
@@ -119,7 +121,7 @@ class CohortSearch(BaseEstimator):
             cv = list(LeaveOneGroupOut().split(X, y, groups=years))
         else:
             cv = list(KFold(5, shuffle=True, random_state=SEED).split(X))
-        if self.scoring == "roc_auc":      # a fold with one class has no AUC
+        if self.scoring == AUC:      # a fold with one class has no AUC
             cv = [(a, b) for a, b in cv if len(np.unique(np.asarray(y)[b])) == 2] or 5
         self.search_ = GridSearchCV(self.estimator, self.grid, cv=cv, scoring=self.scoring).fit(X, y)
         self.best_ = self.search_.best_estimator_
@@ -188,62 +190,62 @@ def _pipe(model, scaling: str, select: tuple[str, ...] | None = None) -> Pipelin
     return Pipeline([*steps, ("cohort", CohortScaler(scaling)), ("scale", StandardScaler()), ("model", model)])
 
 
-def _lgbm(objective: str, cls):
+def lgbm(objective: str):
+    """LightGBM with the project's fixed settings: a classifier for objective "binary", else a regressor."""
+    from lightgbm import LGBMClassifier, LGBMRegressor
+    cls = LGBMClassifier if objective == "binary" else LGBMRegressor
     return cls(objective=objective, n_estimators=300, learning_rate=0.03, num_leaves=6, min_child_samples=20,
                subsample=0.8, subsample_freq=1, colsample_bytree=0.7, reg_lambda=5.0,
                random_state=SEED, n_jobs=1, verbose=-1)
 
 
+RIDGE_GRID = {"model__alpha": np.logspace(-1, 3.5, 10)}
+LGBM_GRID = {"model__n_estimators": [100, 300], "model__num_leaves": [4, 8]}
+
+
+def _search(model, scaling: str, grid: dict, scoring: str, select: tuple[str, ...] | None = None) -> CohortSearch:
+    return CohortSearch(_pipe(model, scaling, select), grid, scoring)
+
+
 def _ridge(scaling):
-    return CohortSearch(_pipe(Ridge(), scaling), {"model__alpha": np.logspace(-1, 3.5, 10)},
-                        "neg_mean_absolute_error")
+    return _search(Ridge(), scaling, RIDGE_GRID, MAE)
 
 
 def _logistic(scaling):
-    return CohortSearch(_pipe(LogisticRegression(max_iter=5000), scaling),
-                        {"model__C": np.logspace(-3, 1, 9)}, "roc_auc")
+    return _search(LogisticRegression(max_iter=5000), scaling, {"model__C": np.logspace(-3, 1, 9)}, AUC)
 
 
-def _make_lgbm(scaling):
-    from lightgbm import LGBMRegressor
-    return CohortSearch(_pipe(_lgbm("mae", LGBMRegressor), scaling),
-                        {"model__n_estimators": [100, 300], "model__num_leaves": [4, 8]},
-                        "neg_mean_absolute_error")
+def _rf(scaling):
+    return _search(RandomForestRegressor(n_estimators=300, max_features=0.4, random_state=SEED, n_jobs=1), scaling,
+                   {"model__min_samples_leaf": [5, 15]}, MAE)
 
 
-def _make_lgbm_huber(scaling):
-    from lightgbm import LGBMRegressor
-    return _pipe(_lgbm("huber", LGBMRegressor).set_params(alpha=15.0), scaling)
+def _lgbm(scaling):
+    return _search(lgbm("mae"), scaling, LGBM_GRID, MAE)
 
 
-def _make_lgbm_clf(scaling):
-    from lightgbm import LGBMClassifier
-    return CohortSearch(_pipe(_lgbm("binary", LGBMClassifier), scaling),
-                        {"model__n_estimators": [100, 300], "model__num_leaves": [4, 8]}, "roc_auc")
+def _hurdle(scaling):
+    return Hurdle(_logistic(scaling), _ridge(scaling))
 
 
 REGRESSORS: dict[str, Callable] = {
     # Baselines. Their inputs are fixed, whatever feature set is asked for.
     "mean": lambda s: Pipeline([("cohort", CohortScaler("none")), ("model", DummyRegressor())]),
     "hw_count": lambda s: _pipe(LinearRegression(), "none", select=("hw_sub_frac",)),
-    "ridge_counts": lambda s: CohortSearch(_pipe(Ridge(), "none", select=("act_n_",)),
-                                           {"model__alpha": np.logspace(-1, 3.5, 10)}, "neg_mean_absolute_error"),
+    "ridge_counts": lambda s: _search(Ridge(), "none", RIDGE_GRID, MAE, select=("act_n_",)),
     # Models.
     "ridge": _ridge,
-    "lasso": lambda s: CohortSearch(_pipe(Lasso(max_iter=20000), s), {"model__alpha": np.logspace(-2, 1, 10)},
-                                    "neg_mean_absolute_error"),
-    "rf": lambda s: CohortSearch(
-        _pipe(RandomForestRegressor(n_estimators=300, max_features=0.4, random_state=SEED, n_jobs=1), s),
-        {"model__min_samples_leaf": [5, 15]}, "neg_mean_absolute_error"),
-    "lgbm": _make_lgbm,
-    "lgbm_huber": _make_lgbm_huber,
-    "hurdle": lambda s: Hurdle(_logistic(s), _ridge(s)),
-    "ensemble": lambda s: Average([_ridge(s), REGRESSORS["rf"](s), _make_lgbm(s)]),
-    "ensemble_hurdle": lambda s: Average([REGRESSORS["hurdle"](s), REGRESSORS["rf"](s), _make_lgbm(s)]),
+    "lasso": lambda s: _search(Lasso(max_iter=20000), s, {"model__alpha": np.logspace(-2, 1, 10)}, MAE),
+    "rf": _rf,
+    "lgbm": _lgbm,
+    "lgbm_huber": lambda s: _pipe(lgbm("huber").set_params(alpha=15.0), s),
+    "hurdle": _hurdle,
+    "ensemble": lambda s: Average([_ridge(s), _rf(s), _lgbm(s)]),
+    "ensemble_hurdle": lambda s: Average([_hurdle(s), _rf(s), _lgbm(s)]),
 }
 CLASSIFIERS: dict[str, Callable] = {
     "logistic": _logistic,
-    "lgbm_clf": _make_lgbm_clf,
+    "lgbm_clf": lambda s: _search(lgbm("binary"), s, LGBM_GRID, AUC),
 }
 BASELINES = ("mean", "hw_count", "ridge_counts")
 

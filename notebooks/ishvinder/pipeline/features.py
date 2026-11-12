@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from tcs import load
+from tcs.paths import TZ
 from . import checkpoints, clean, homework, targets
 
 KEY = ["year", "actor_id"]
@@ -108,7 +109,7 @@ def _activity(k: Known, roster: pd.DataFrame, course_runs: pd.DataFrame) -> pd.D
     out["act_hw_lead_median_h"] = hw_work.groupby(KEY)["hours_to_deadline"].median()
 
     out = roster[KEY].merge(out.reset_index(), on=KEY, how="left")
-    start = course_runs.set_index("year")["course_start_date"].dt.tz_localize("Europe/Tallinn")
+    start = course_runs.set_index("year")["course_start_date"].dt.tz_localize(TZ)
     elapsed_days = (out["year"].map(k.cutoffs) - out["year"].map(start)).dt.total_seconds() / 86400
     weeks = np.ceil(elapsed_days / 7).clip(lower=1)
 
