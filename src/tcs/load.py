@@ -239,21 +239,16 @@ def _concat(frames: list[pd.DataFrame]) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- tables
 
-def course_runs() -> pd.DataFrame:
-    """One row per year: dates, delivery mode, counts, grade availability."""
-    where = "course_runs.csv"
-    df = _read_csv(data_dir() / "data" / "course_runs.csv")
-    df = _blank_to_na(df, where)
+def _to_date(s: pd.Series, col: str, where: str) -> pd.Series:
+    parsed = pd.to_datetime(s, format="ISO8601", errors="coerce").astype("datetime64[us]")
+    bad = s.notna() & parsed.isna()
+    if bad.any():
+        _warn(f"{where}: {int(bad.sum())} unreadable date(s) in '{col}' set to NaT")
+    return parsed
 
-    for col in ("course_start_date", "course_end_date"):
-        if col in df.columns:
-            parsed = pd.to_datetime(df[col], format="ISO8601", errors="coerce").astype("datetime64[us]")
-            bad = df[col].notna() & parsed.isna()
-            if bad.any():
-                _warn(f"{where}: {int(bad.sum())} unreadable date(s) in '{col}' set to NaT")
-            df[col] = parsed
 
-    # Year from "TCS_2024"; if the id is broken, fall back to the start date's year.
+def _with_run_year(df: pd.DataFrame, where: str) -> pd.DataFrame:
+    """Year from "TCS_2024"; if the id is broken, the start date's year; rows with neither are dropped."""
     year = pd.to_numeric(df["course_run_id"].str.extract(r"(\d{4})\s*$")[0], errors="coerce")
     if "course_start_date" in df.columns:
         year = year.fillna(df["course_start_date"].dt.year)
@@ -264,24 +259,87 @@ def course_runs() -> pd.DataFrame:
     df.insert(0, "year", year.astype("int64"))
     if df["year"].duplicated().any():
         _warn(f"{where}: duplicate year(s) {sorted(df.loc[df['year'].duplicated(), 'year'])}")
+    return df
 
-    for col in ("student_count", "teacher_count", "homework_count"):
-        if col in df.columns:
-            num = _to_number(df[col], f"{where} '{col}'")
-            num = _mask_out_of_range(num, 1 if col == "teacher_count" else 0, np.inf, f"{where} '{col}'")
-            df[col] = num.astype("int64") if num.notna().all() else num.round().astype("Int64")
 
+def _to_count(s: pd.Series, col: str, where: str) -> pd.Series:
+    num = _to_number(s, f"{where} '{col}'")
+    num = _mask_out_of_range(num, 1 if col == "teacher_count" else 0, np.inf, f"{where} '{col}'")
+    return num.astype("int64") if num.notna().all() else num.round().astype("Int64")
+
+
+def _check_runs(df: pd.DataFrame, where: str) -> None:
     if {"course_start_date", "course_end_date"} <= set(df.columns):
         flipped = df["course_end_date"] < df["course_start_date"]
         if flipped.any():
             _warn(f"{where}: course_end_date before course_start_date for year(s) "
                   f"{df.loc[flipped, 'year'].tolist()}")
-    if "delivery_mode" in df.columns:
-        _check_allowed(df["delivery_mode"], DELIVERY_MODES, f"{where} 'delivery_mode'")
-    if "grade_data_status" in df.columns:
-        _check_allowed(df["grade_data_status"], GRADE_DATA_STATUS, f"{where} 'grade_data_status'")
+    for col, allowed in (("delivery_mode", DELIVERY_MODES), ("grade_data_status", GRADE_DATA_STATUS)):
+        if col in df.columns:
+            _check_allowed(df[col], allowed, f"{where} '{col}'")
     _check_required(df, ["course_run_id", "course_start_date", "course_end_date"], where)
+
+
+def course_runs() -> pd.DataFrame:
+    """One row per year: dates, delivery mode, counts, grade availability."""
+    where = "course_runs.csv"
+    df = _blank_to_na(_read_csv(data_dir() / "data" / "course_runs.csv"), where)
+    for col in ("course_start_date", "course_end_date"):
+        if col in df.columns:
+            df[col] = _to_date(df[col], col, where)
+    df = _with_run_year(df, where)
+    for col in ("student_count", "teacher_count", "homework_count"):
+        if col in df.columns:
+            df[col] = _to_count(df[col], col, where)
+    _check_runs(df, where)
     return df
+
+
+def _schema(path: Path) -> list[str]:
+    import pyarrow.parquet as pq
+
+    try:
+        return pq.read_schema(path).names
+    except Exception as exc:
+        raise OSError(f"Could not read {path}: {exc}") from exc
+
+
+def _missing_column(name: str, index: pd.Index) -> pd.Series:
+    if name == "event_time":
+        return pd.Series(pd.NaT, index=index, dtype=pd.DatetimeTZDtype("us", TZ))
+    return pd.Series(None, index=index, dtype=object)
+
+
+def _event_year(year: int, path: Path, schema: list[str], read_cols: list[str]) -> pd.DataFrame:
+    present = [c for c in read_cols if c in schema]
+    missing = [c for c in read_cols if c not in schema]
+    if missing:
+        _warn(f"events {year}: column(s) {missing} not in the file; filled with missing values")
+    try:
+        df = pd.read_parquet(path, columns=present)
+    except Exception as exc:
+        raise OSError(f"Could not read {path}: {exc}") from exc
+    for c in missing:
+        df[c] = _missing_column(c, df.index)
+    where = f"events {year}"
+    df = _blank_to_na(df, where)
+    if "event_time" in df.columns:
+        df["event_time"] = _to_tallinn(df["event_time"], where)
+    _check_required(df, [c for c in EVENTS_REQUIRED if c in present], where)
+    _check_run_id(df, year, where)
+    df.insert(0, "year", year)
+    return df
+
+
+def _actor_role(aid: pd.Series) -> pd.Series:
+    """"teacher" for actor_id T, "student" for S..., missing (with a warning) for anything else."""
+    is_teacher = aid.eq("T").fillna(False).astype(bool)
+    is_student = aid.str.startswith("S", na=False).astype(bool)
+    unknown = aid.notna() & ~is_teacher & ~is_student
+    if unknown.any():
+        _warn(f"events: {int(unknown.sum())} row(s) with actor_id that is neither 'T' nor 'S...', "
+              f"e.g. {_examples(aid[unknown])}; actor_role left missing")
+    return is_teacher.map({True: "teacher", False: "student"}).where(is_teacher | is_student)
 
 
 def events(years: int | Iterable[int] | None = None, role: Role = "all",
@@ -292,65 +350,59 @@ def events(years: int | Iterable[int] | None = None, role: Role = "all",
     Adds `year` and `actor_role` ("student" / "teacher"; missing if the actor_id is
     neither, in which case the row is only returned with role="all").
     """
-    import pyarrow.parquet as pq
-
     role = _check_role(role)
     wanted = _check_columns(columns)
-
     paths = {y: _file(y, "events.parquet") for y in _years(years)}
-    schemas = {}
-    for y, path in paths.items():
-        try:
-            schemas[y] = pq.read_schema(path).names
-        except Exception as exc:
-            raise OSError(f"Could not read {path}: {exc}") from exc
+    schemas = {y: _schema(path) for y, path in paths.items()}
 
     all_cols = list(dict.fromkeys(c for names in schemas.values() for c in names))
-    if wanted is not None:
-        unknown = [c for c in wanted if c not in all_cols]
-        if unknown:
-            raise ValueError(f"Unknown event column(s) {unknown}; available: {all_cols}")
+    unknown = [c for c in wanted or () if c not in all_cols]
+    if unknown:
+        raise ValueError(f"Unknown event column(s) {unknown}; available: {all_cols}")
     out_cols = all_cols if wanted is None else wanted
     read_cols = list(dict.fromkeys([*out_cols, "actor_id"]))  # actor_id is needed for actor_role
 
-    frames = []
-    for y, path in paths.items():
-        present = [c for c in read_cols if c in schemas[y]]
-        missing = [c for c in read_cols if c not in schemas[y]]
-        if missing:
-            _warn(f"events {y}: column(s) {missing} not in the file; filled with missing values")
-        try:
-            df = pd.read_parquet(path, columns=present)
-        except Exception as exc:
-            raise OSError(f"Could not read {path}: {exc}") from exc
-        for c in missing:
-            df[c] = pd.Series(pd.NaT if c == "event_time" else None, index=df.index,
-                              dtype=pd.DatetimeTZDtype("us", TZ) if c == "event_time" else object)
-        where = f"events {y}"
-        df = _blank_to_na(df, where)
-        if "event_time" in df.columns:
-            df["event_time"] = _to_tallinn(df["event_time"], where)
-        _check_required(df, [c for c in EVENTS_REQUIRED if c in present], where)
-        _check_run_id(df, y, where)
-        df.insert(0, "year", y)
-        frames.append(df)
-    df = _concat(frames)
-
-    aid = df["actor_id"]
-    is_teacher = aid.eq("T").fillna(False).astype(bool)
-    is_student = aid.str.startswith("S", na=False).astype(bool)
-    unknown = aid.notna() & ~is_teacher & ~is_student
-    if unknown.any():
-        _warn(f"events: {int(unknown.sum())} row(s) with actor_id that is neither 'T' nor 'S...', "
-              f"e.g. {_examples(aid[unknown])}; actor_role left missing")
-    df["actor_role"] = is_teacher.map({True: "teacher", False: "student"}).where(is_teacher | is_student)
-
-    if role == "student":
-        df = df[is_student].reset_index(drop=True)
-    elif role == "teacher":
-        df = df[is_teacher].reset_index(drop=True)
-
+    df = _concat([_event_year(y, path, schemas[y], read_cols) for y, path in paths.items()])
+    df["actor_role"] = _actor_role(df["actor_id"])
+    if role != "all":
+        df = df[df["actor_role"].eq(role).fillna(False).astype(bool)].reset_index(drop=True)
     return df[["year", *out_cols, "actor_role"]]
+
+
+GRADE_IDS = ("course_run_id", "actor_id")
+SCORE_LIMITS = {"bonus": BONUS_MAX, "course_numeric_grade": COURSE_GRADE_MAX}   # every other score: SCORE_MAX
+
+
+def _letter_grades(s: pd.Series, where: str) -> pd.Series:
+    letter = s.str.upper()
+    bad = letter.notna() & ~letter.isin(LETTER_GRADES)
+    if bad.any():
+        _warn(f"{where}: {int(bad.sum())} unknown letter grade(s) set to missing, e.g. {_examples(letter[bad])}")
+    return letter.mask(bad)
+
+
+def _check_one_row_per_student(df: pd.DataFrame, where: str) -> None:
+    if "actor_id" in df.columns:
+        dup = df["actor_id"].notna() & df["actor_id"].duplicated(keep=False)
+        if dup.any():
+            _warn(f"{where}: {int(dup.sum())} row(s) share an actor_id, e.g. {_examples(df.loc[dup, 'actor_id'])}")
+
+
+def _grades_year(year: int) -> pd.DataFrame:
+    where = f"grades {year}"
+    df = _read_csv(_file(year, "grades.csv"),
+                   dtype={"course_run_id": "string", "actor_id": "string", "course_letter_grade": "string"})
+    df = _blank_to_na(df, where)
+    for col in [c for c in df.columns if c not in (*GRADE_IDS, "course_letter_grade")]:
+        hi = SCORE_LIMITS.get(col, SCORE_MAX)
+        df[col] = _mask_out_of_range(_to_number(df[col], f"{where} '{col}'"), 0, hi, f"{where} '{col}'")
+    if "course_letter_grade" in df.columns:
+        df["course_letter_grade"] = _letter_grades(df["course_letter_grade"], where)
+    _check_required(df, GRADE_IDS, where)
+    _check_run_id(df, year, where)
+    _check_one_row_per_student(df, where)
+    df.insert(0, "year", year)
+    return df
 
 
 def grades(years: int | Iterable[int] | None = None) -> pd.DataFrame:
@@ -359,38 +411,7 @@ def grades(years: int | Iterable[int] | None = None) -> pd.DataFrame:
     Scores are float64 with NaN for "no result". Values that are not numbers or fall outside the
     ranges in the data dictionary become NaN with a warning. Empty letter grade = did not show up.
     """
-    id_cols = ("course_run_id", "actor_id")
-    frames = []
-    for y in _years(years):
-        where = f"grades {y}"
-        df = _read_csv(_file(y, "grades.csv"),
-                       dtype={"course_run_id": "string", "actor_id": "string",
-                              "course_letter_grade": "string"})
-        df = _blank_to_na(df, where)
-        for col in df.columns:
-            if col in id_cols or col == "course_letter_grade":
-                continue
-            hi = BONUS_MAX if col == "bonus" else COURSE_GRADE_MAX if col == "course_numeric_grade" else SCORE_MAX
-            df[col] = _mask_out_of_range(_to_number(df[col], f"{where} '{col}'"), 0, hi, f"{where} '{col}'")
-
-        if "course_letter_grade" in df.columns:
-            letter = df["course_letter_grade"].str.upper()
-            bad = letter.notna() & ~letter.isin(LETTER_GRADES)
-            if bad.any():
-                _warn(f"{where}: {int(bad.sum())} unknown letter grade(s) set to missing, "
-                      f"e.g. {_examples(letter[bad])}")
-            df["course_letter_grade"] = letter.mask(bad)
-
-        _check_required(df, id_cols, where)
-        _check_run_id(df, y, where)
-        if "actor_id" in df.columns:
-            dup = df["actor_id"].notna() & df["actor_id"].duplicated(keep=False)
-            if dup.any():
-                _warn(f"{where}: {int(dup.sum())} row(s) share an actor_id, "
-                      f"e.g. {_examples(df.loc[dup, 'actor_id'])}")
-        df.insert(0, "year", y)
-        frames.append(df)
-    return _concat(frames)
+    return _concat([_grades_year(y) for y in _years(years)])
 
 
 def calendar(years: int | Iterable[int] | None = None) -> pd.DataFrame:
