@@ -22,6 +22,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -37,8 +39,135 @@ def run(*cmd: str, data: bytes | None = None) -> bytes:
     return r.stdout
 
 
-def code_cells(text: str | bytes) -> list[tuple[str, str]]:
+def md5(content: bytes) -> str:
+    return hashlib.md5(content).hexdigest()
+
+
+def cell_sources(text: str | bytes) -> list[tuple[str, str]]:
     return [(c["cell_type"], "".join(c["source"])) for c in json.loads(text)["cells"]]
+
+
+def same_cells(a: bytes, b: bytes) -> bool:
+    try:
+        return cell_sources(a) == cell_sources(b)
+    except (ValueError, KeyError):
+        return False
+
+
+class Mirror:
+    """A bare clone kept on this laptop, one per destination; `refs/synced` marks what Drive last got."""
+
+    def __init__(self, git_dir: Path):
+        self.git_dir = git_dir
+
+    def git(self, *args: str) -> bytes:
+        return run("git", f"--git-dir={self.git_dir}", *args)
+
+    def fetch(self, remote: str, branch: str) -> str:
+        if not self.git_dir.exists():
+            run("git", "init", "-q", "--bare", str(self.git_dir))
+            self.git("remote", "add", "origin", remote)
+        self.git("fetch", "-q", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
+        return f"origin/{branch}"
+
+    def tree(self, rev: str) -> dict[str, bytes]:
+        """Every file of a commit: path -> content."""
+        with tarfile.open(fileobj=io.BytesIO(self.git("archive", "--format=tar", rev))) as t:
+            return {m.name: t.extractfile(m).read() for m in t.getmembers() if m.isfile()}
+
+    def synced(self) -> str:
+        return subprocess.run(["git", f"--git-dir={self.git_dir}", "rev-parse", "-q", "--verify", "refs/synced"],
+                              capture_output=True, text=True).stdout.strip()
+
+    def mark_synced(self, rev: str) -> str:
+        self.git("update-ref", "refs/synced", rev)
+        return self.git("log", "-1", "--format=%h %s", rev).decode().strip()
+
+
+def drive_listing(dest: str) -> tuple[dict[str, str], dict[str, str]]:
+    """path -> md5 (blank for Google Docs), path -> MIME type."""
+    on_drive, mime = {}, {}
+    for f in json.loads(run("rclone", "lsjson", "-R", "--files-only", "--hash", "--hash-type", "md5",
+                            dest, "--exclude", KEEP)):
+        on_drive[f["Path"]] = f.get("Hashes", {}).get("md5", "")
+        mime[f["Path"]] = f.get("MimeType", "")
+    return on_drive, mime
+
+
+def edited_on_drive(old: dict[str, bytes], on_drive: dict[str, str], read: Callable[[str], bytes]) -> list[str]:
+    """Files of the last pull whose Drive copy changed since. A file deleted on Drive is not edited: the pull
+    restores it. A notebook whose cells still match is not edited either."""
+    return [p for p, content in old.items()
+            if p in on_drive and on_drive[p] != md5(content)
+            and not (p.endswith(".ipynb") and same_cells(read(p), content))]
+
+
+def overwritten(old: dict[str, bytes], new: dict[str, bytes], on_drive: dict[str, str]) -> list[str]:
+    """Files new to git that already sit on Drive with other content."""
+    return [p for p in new if p not in old and p in on_drive and on_drive[p] != md5(new[p])]
+
+
+@dataclass
+class Plan:
+    upload: list[str]     # new or changed in git
+    retype: list[str]     # notebooks on Drive without Colab's MIME type
+    gone: list[str]       # removed from git since the last pull
+    extra: list[str]      # on Drive only, left alone
+
+
+def plan(old: dict[str, bytes] | None, new: dict[str, bytes], on_drive: dict[str, str], mime: dict[str, str],
+         is_drive: bool) -> Plan:
+    """`old` is the last pull's tree, None on the first pull."""
+    gone = sorted(p for p in old if p not in new and p in on_drive) if old is not None else []
+    upload = sorted(p for p in new if on_drive.get(p) != md5(new[p]))
+    retype = _untyped_notebooks(new, mime, upload) if is_drive else []
+    extra = sorted(p for p in on_drive if p not in new and p not in gone)
+    return Plan(upload, retype, gone, extra)
+
+
+def _untyped_notebooks(new: dict[str, bytes], mime: dict[str, str], upload: list[str]) -> list[str]:
+    """Notebooks already on Drive, unchanged, whose type is not Colab's: on Drive, a notebook opens in Colab
+    with a double-click only if its type says so."""
+    return sorted(p for p in new if p.endswith(".ipynb") and p in mime and p not in upload and mime[p] != COLAB)
+
+
+def show(todo: Plan, on_drive: dict[str, str], target: str) -> None:
+    for p in todo.upload:
+        print("  update" if p in on_drive else "  add   ", p)
+    for p in todo.retype:
+        print("  type  ", p)
+    for p in todo.gone:
+        print("  bin   ", p)
+    if not todo.upload and not todo.gone and not todo.retype:
+        print("Drive already matches", target)
+    if todo.extra:
+        print("On Drive only, not in git (left alone):\n  " + "\n  ".join(todo.extra))
+
+
+def _copy(src: str, dest: str, files: list[str], *flags: str) -> None:
+    if files:
+        run("rclone", "copy", src, dest, *flags, "--files-from-raw", "-", data="\n".join(files).encode())
+
+
+def push(todo: Plan, new: dict[str, bytes], dest: str, is_drive: bool) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        for p in todo.upload + todo.retype:
+            (Path(tmp) / p).parent.mkdir(parents=True, exist_ok=True)
+            (Path(tmp) / p).write_bytes(new[p])
+        _copy(tmp, dest, [p for p in todo.upload if not p.endswith(".ipynb")])
+        colab = ["--ignore-times", "--metadata", "--metadata-set", f"content-type={COLAB}"] if is_drive else []
+        _copy(tmp, dest, [p for p in todo.upload + todo.retype if p.endswith(".ipynb")], *colab)
+    if todo.gone:
+        run("rclone", "delete", dest, "--files-from-raw", "-", data="\n".join(todo.gone).encode())
+        # Folders this pull emptied go too, deepest first; rmdir leaves any folder that still holds something.
+        emptied = {str(parent) for p in todo.gone for parent in Path(p).parents if str(parent) != "."}
+        for folder in sorted(emptied, key=lambda f: -f.count("/")):
+            subprocess.run(["rclone", "rmdir", dest + folder], capture_output=True)
+
+
+def _stop_if(paths: list[str], message: str) -> None:
+    if paths:
+        sys.exit(message + "\n  " + "\n  ".join(paths))
 
 
 def main() -> None:
@@ -51,93 +180,27 @@ def main() -> None:
     a = ap.parse_args()
     dest = a.dest if a.dest.endswith((":", "/")) else a.dest + "/"
     is_drive = ":" in dest                         # an rclone remote, not a local folder (tests)
-    git_dir = a.state / hashlib.sha1(dest.encode()).hexdigest()[:10]
+    mirror = Mirror(a.state / hashlib.sha1(dest.encode()).hexdigest()[:10])
 
-    def git(*args: str) -> bytes:
-        return run("git", f"--git-dir={git_dir}", *args)
-
-    def tree(rev: str) -> dict[str, bytes]:
-        """Every file of a commit: path -> content."""
-        with tarfile.open(fileobj=io.BytesIO(git("archive", "--format=tar", rev))) as t:
-            return {m.name: t.extractfile(m).read() for m in t.getmembers() if m.isfile()}
-
-    if not git_dir.exists():
-        run("git", "init", "-q", "--bare", str(git_dir))
-        git("remote", "add", "origin", a.remote)
-    git("fetch", "-q", "origin", f"+refs/heads/{a.branch}:refs/remotes/origin/{a.branch}")
-    target = f"origin/{a.branch}"
-    new = tree(target)
-    last_sha = subprocess.run(["git", f"--git-dir={git_dir}", "rev-parse", "-q", "--verify", "refs/synced"],
-                              capture_output=True, text=True).stdout.strip()
-
-    on_drive, mime = {}, {}                        # path -> md5 (blank for Google Docs), path -> MIME type
-    for f in json.loads(run("rclone", "lsjson", "-R", "--files-only", "--hash", "--hash-type", "md5",
-                            dest, "--exclude", KEEP)):
-        on_drive[f["Path"]] = f.get("Hashes", {}).get("md5", "")
-        mime[f["Path"]] = f.get("MimeType", "")
-
-    if last_sha:
-        old = tree(last_sha)
-        edited = []
-        for p, content in old.items():
-            if p not in on_drive or on_drive[p] == hashlib.md5(content).hexdigest():
-                continue                           # unchanged, or deleted on Drive (the pull restores it)
-            if p.endswith(".ipynb"):
-                try:
-                    if code_cells(run("rclone", "cat", dest + p)) == code_cells(content):
-                        continue
-                except (ValueError, KeyError):
-                    pass
-            edited.append(p)
-        if edited:
-            sys.exit("Edited on Drive but not in git. Commit these through the repo, or restore them, then pull:\n  "
-                     + "\n  ".join(edited))
-        clash = [p for p in new if p not in old and p in on_drive and on_drive[p] != hashlib.md5(new[p]).hexdigest()]
-        if clash:
-            sys.exit("These files on Drive are not in git and the pull would overwrite them:\n  " + "\n  ".join(clash))
-        gone = sorted(p for p in old if p not in new and p in on_drive)
-    else:
-        older = [p for p in new if p in on_drive and on_drive[p] != hashlib.md5(new[p]).hexdigest()]
+    target = mirror.fetch(a.remote, a.branch)
+    new = mirror.tree(target)
+    on_drive, mime = drive_listing(dest)
+    last = mirror.synced()
+    old = mirror.tree(last) if last else None
+    if old is None:
+        older = [p for p in new if p in on_drive and on_drive[p] != md5(new[p])]
         print(f"First pull: {len(new)} files, of which {len(older)} replace older copies on Drive")
-        gone = []
+    else:
+        _stop_if(edited_on_drive(old, on_drive, lambda p: run("rclone", "cat", dest + p)),
+                 "Edited on Drive but not in git. Commit these through the repo, or restore them, then pull:")
+        _stop_if(overwritten(old, new, on_drive), "These files on Drive are not in git and the pull would overwrite them:")
 
-    upload = sorted(p for p in new if on_drive.get(p) != hashlib.md5(new[p]).hexdigest())
-    # On Drive, a notebook opens in Colab with a double-click only if its type says so.
-    retype = sorted(p for p in new if is_drive and p.endswith(".ipynb") and p in on_drive and p not in upload
-                    and mime[p] != COLAB)
-    for p in upload:
-        print("  update" if p in on_drive else "  add   ", p)
-    for p in retype:
-        print("  type  ", p)
-    for p in gone:
-        print("  bin   ", p)
-    if not upload and not gone and not retype:
-        print("Drive already matches", target)
-    extra = sorted(p for p in on_drive if p not in new and p not in gone)
-    if extra:
-        print("On Drive only, not in git (left alone):\n  " + "\n  ".join(extra))
+    todo = plan(old, new, on_drive, mime, is_drive)
+    show(todo, on_drive, target)
     if a.dry_run:
         return
-
-    with tempfile.TemporaryDirectory() as tmp:
-        for p in upload + retype:
-            (Path(tmp) / p).parent.mkdir(parents=True, exist_ok=True)
-            (Path(tmp) / p).write_bytes(new[p])
-        notebooks = [p for p in upload + retype if p.endswith(".ipynb")]
-        others = [p for p in upload if not p.endswith(".ipynb")]
-        if others:
-            run("rclone", "copy", tmp, dest, "--files-from-raw", "-", data="\n".join(others).encode())
-        if notebooks:
-            colab = ["--ignore-times", "--metadata", "--metadata-set", f"content-type={COLAB}"] if is_drive else []
-            run("rclone", "copy", tmp, dest, *colab, "--files-from-raw", "-", data="\n".join(notebooks).encode())
-    if gone:
-        run("rclone", "delete", dest, "--files-from-raw", "-", data="\n".join(gone).encode())
-        # Folders this pull emptied go too, deepest first; rmdir leaves any folder that still holds something.
-        emptied = {str(parent) for p in gone for parent in Path(p).parents if str(parent) != "."}
-        for folder in sorted(emptied, key=lambda f: -f.count("/")):
-            subprocess.run(["rclone", "rmdir", dest + folder], capture_output=True)
-    git("update-ref", "refs/synced", target)
-    print("Drive folder now at", git("log", "-1", "--format=%h %s", target).decode().strip())
+    push(todo, new, dest, is_drive)
+    print("Drive folder now at", mirror.mark_synced(target))
 
 
 if __name__ == "__main__":

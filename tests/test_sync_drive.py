@@ -1,4 +1,6 @@
 """scripts/sync_drive.py with a local folder as the 'Drive' (rclone's local backend) and a local repo as GitHub."""
+import hashlib
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -8,7 +10,9 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "sync_drive.py"
-pytestmark = pytest.mark.skipif(shutil.which("rclone") is None, reason="rclone not installed")
+_spec = importlib.util.spec_from_file_location("sync_drive", SCRIPT)
+sync_drive = sys.modules["sync_drive"] = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(sync_drive)
 
 
 def sh(*args, cwd):
@@ -37,6 +41,7 @@ def sync(drive, origin, state):
                            "--state", str(state)], capture_output=True, text=True)
 
 
+@pytest.mark.skipif(shutil.which("rclone") is None, reason="rclone not installed")
 def test_pull_replaces_old_copies_keeps_drive_only_files_and_stops_on_edits(tmp_path):
     origin, drive, state = tmp_path / "origin", tmp_path / "drive", tmp_path / "state"
     origin.mkdir()
@@ -74,3 +79,41 @@ def test_pull_replaces_old_copies_keeps_drive_only_files_and_stops_on_edits(tmp_
     r = sync(drive, origin, state)
     assert r.returncode != 0 and "src/a.py" in r.stderr
     assert (drive / "src" / "a.py").read_text() == "edited on drive\n"
+
+
+def md5(b):
+    return hashlib.md5(b).hexdigest()
+
+
+NB = notebook("x = 1").encode()
+
+
+def test_plan_uploads_changes_bins_removals_and_leaves_drive_only_files():
+    old = {"a.py": b"a", "gone.py": b"g", "n.ipynb": NB, "same.py": b"s"}
+    new = {"a.py": b"a2", "n.ipynb": NB, "same.py": b"s", "new.py": b"n"}
+    on_drive = {"a.py": md5(b"a"), "gone.py": md5(b"g"), "n.ipynb": md5(NB), "same.py": md5(b"s"), "mine.txt": "x"}
+    mime = {"n.ipynb": "application/json"}
+    todo = sync_drive.plan(old, new, on_drive, mime, is_drive=True)
+    assert (todo.upload, todo.retype, todo.gone, todo.extra) == (["a.py", "new.py"], ["n.ipynb"], ["gone.py"],
+                                                                 ["mine.txt"])
+    assert sync_drive.plan(old, new, on_drive, mime, is_drive=False).retype == []
+
+
+def test_first_pull_bins_nothing():
+    todo = sync_drive.plan(None, {"a.py": b"a"}, {"old.py": "x"}, {}, is_drive=True)
+    assert todo.gone == [] and todo.upload == ["a.py"] and todo.extra == ["old.py"]
+
+
+def test_edits_on_drive_ignore_deletions_and_notebook_outputs():
+    ran = notebook("x = 1", [{"output_type": "stream", "text": "1"}]).encode()
+    changed = notebook("x = 2").encode()
+    old = {"a.py": b"a", "deleted.py": b"d", "ran.ipynb": NB, "changed.ipynb": NB, "broken.ipynb": NB}
+    on_drive = {"a.py": md5(b"edit"), "ran.ipynb": md5(ran), "changed.ipynb": md5(changed), "broken.ipynb": "x"}
+    drive = {"ran.ipynb": ran, "changed.ipynb": changed, "broken.ipynb": b"not json"}
+    assert sync_drive.edited_on_drive(old, on_drive, drive.__getitem__) == ["a.py", "changed.ipynb", "broken.ipynb"]
+
+
+def test_files_new_to_git_that_differ_on_drive_would_be_overwritten():
+    new = {"kept.py": b"k", "same.py": b"s", "differs.py": b"d", "absent.py": b"a"}
+    on_drive = {"kept.py": "x", "same.py": md5(b"s"), "differs.py": "x"}
+    assert sync_drive.overwritten({"kept.py": b"k"}, new, on_drive) == ["differs.py"]
