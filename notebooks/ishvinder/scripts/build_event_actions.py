@@ -1,6 +1,6 @@
 """Write a first draft of mappings/event_actions.csv from naming rules.
 
-Run once, then edit the CSV by hand: the CSV is what `tcs.clean` reads. Re-running keeps
+Run once, then edit the CSV by hand: the CSV is what `pipeline.clean` reads. Re-running keeps
 hand-edited rows and only appends (component, event name) pairs that are new in the data.
 
     uv run python notebooks/ishvinder/scripts/build_event_actions.py

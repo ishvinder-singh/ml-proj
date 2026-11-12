@@ -8,6 +8,7 @@ uv run python notebooks/ishvinder/scripts/run_all.py           # raw data -> fea
 uv run python notebooks/ishvinder/scripts/run_all.py --quick   # smoke test: 3 models, 20 s, output in reports/quick/
 uv run python notebooks/ishvinder/scripts/results_page.py --log "what changed"   # add the run to the results page log
 uv run pytest notebooks/ishvinder/tests                        # the real-data tests skip when the dataset is absent
+uv run pytest -m slow                                          # also run_all.py --quick end to end (20 s)
 ```
 
 ```python
