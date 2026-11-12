@@ -252,10 +252,12 @@ def page(reports: Path, model: str = BEST) -> str:
     findings = reports / "findings.md"
     offset = tables / "q3_offset.csv"
     run_day = date.fromtimestamp((tables / "metrics_mean.csv").stat().st_mtime).isoformat()
+    baseline = headline(metrics, "mean").at["pre_midterm", "mae"]
     sections = [
         ("headline", "Headline", f"<p class=\"lede\">{_e(MODELS.get(model, model))}. Mean over test cohorts "
                                  f"2022–2026; each cohort is predicted by a model trained only on earlier cohorts. "
-                                 f"The training-mean baseline is off by 20.1 points.</p>" + _headline_section(h)),
+                                 f"The training-mean baseline is off by {_num(baseline)} points.</p>"
+                                 + _headline_section(h)),
         ("iterations", "Iterations", "<p class=\"lede\">Newest first. The small number is the change from the "
                                      "previous iteration; lower error is better.</p>" + _log_section(log)),
     ]

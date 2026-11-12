@@ -7,12 +7,12 @@ import pandas as pd
 from pipeline import report
 
 
-def _tables(root, mae_best=14.0):
+def _tables(root, mae_best=14.0, mae_mean=20.0):
     tables = root / "tables"
     tables.mkdir(parents=True)
     rows, cohort_rows = [], []
-    for cp, model in itertools.product(report.CHECKPOINTS, ["ridge", report.BEST]):
-        mae = mae_best if model == report.BEST else 15.0
+    for cp, model in itertools.product(report.CHECKPOINTS, ["mean", "ridge", report.BEST]):
+        mae = {"mean": mae_mean, "ridge": 15.0, report.BEST: mae_best}[model]
         rows.append({**report.HEADLINE, "checkpoint": cp, "model": model, "mae": mae, "mae_gain": 0.3,
                      "letter_exact": 0.3, "letter_within1": 0.76, "auc_at_risk": 0.88, "auc_dropout": 0.95,
                      "auc_fail": 0.77, "recall_share": 0.65, "precision_share": 0.6})
@@ -31,6 +31,11 @@ def test_page_shows_headline_and_targets(tmp_path):
     assert 'class="chip ok"' in html and 'class="chip miss"' in html      # within-one met, recall missed
     assert "<strong>bold</strong>" in html and html.count("<ul>") >= 2
     assert '<span class="wins pass">5/5</span>' in html
+
+
+def test_page_states_the_baseline_error_from_the_tables(tmp_path):
+    _tables(tmp_path, mae_mean=18.34)
+    assert "The training-mean baseline is off by 18.3 points." in report.page(tmp_path)
 
 
 def test_log_appends_once_per_change(tmp_path):
