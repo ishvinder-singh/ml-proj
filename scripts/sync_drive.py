@@ -27,6 +27,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 URL = "https://github.com/ishvinder-singh/ml-proj.git"
 KEEP = "tcs_dataset/**"          # never listed, compared or touched
+COLAB = "application/vnd.google.colaboratory"
 
 
 def run(*cmd: str, data: bytes | None = None) -> bytes:
@@ -49,6 +50,7 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     dest = a.dest if a.dest.endswith((":", "/")) else a.dest + "/"
+    is_drive = ":" in dest                         # an rclone remote, not a local folder (tests)
     git_dir = a.state / hashlib.sha1(dest.encode()).hexdigest()[:10]
 
     def git(*args: str) -> bytes:
@@ -68,9 +70,11 @@ def main() -> None:
     last_sha = subprocess.run(["git", f"--git-dir={git_dir}", "rev-parse", "-q", "--verify", "refs/synced"],
                               capture_output=True, text=True).stdout.strip()
 
-    on_drive = {}                                  # path -> md5, files only
-    for line in run("rclone", "md5sum", dest, "--exclude", KEEP).decode().splitlines():
-        on_drive[line[34:]] = line[:32].strip()    # 32-char hash, blank for Google Docs; two spaces; path
+    on_drive, mime = {}, {}                        # path -> md5 (blank for Google Docs), path -> MIME type
+    for f in json.loads(run("rclone", "lsjson", "-R", "--files-only", "--hash", "--hash-type", "md5",
+                            dest, "--exclude", KEEP)):
+        on_drive[f["Path"]] = f.get("Hashes", {}).get("md5", "")
+        mime[f["Path"]] = f.get("MimeType", "")
 
     if last_sha:
         old = tree(last_sha)
@@ -98,11 +102,16 @@ def main() -> None:
         gone = []
 
     upload = sorted(p for p in new if on_drive.get(p) != hashlib.md5(new[p]).hexdigest())
+    # On Drive, a notebook opens in Colab with a double-click only if its type says so.
+    retype = sorted(p for p in new if is_drive and p.endswith(".ipynb") and p in on_drive and p not in upload
+                    and mime[p] != COLAB)
     for p in upload:
         print("  update" if p in on_drive else "  add   ", p)
+    for p in retype:
+        print("  type  ", p)
     for p in gone:
         print("  bin   ", p)
-    if not upload and not gone:
+    if not upload and not gone and not retype:
         print("Drive already matches", target)
     extra = sorted(p for p in on_drive if p not in new and p not in gone)
     if extra:
@@ -111,11 +120,16 @@ def main() -> None:
         return
 
     with tempfile.TemporaryDirectory() as tmp:
-        for p in upload:
+        for p in upload + retype:
             (Path(tmp) / p).parent.mkdir(parents=True, exist_ok=True)
             (Path(tmp) / p).write_bytes(new[p])
-        if upload:
-            run("rclone", "copy", tmp, dest, "--files-from-raw", "-", data="\n".join(upload).encode())
+        notebooks = [p for p in upload + retype if p.endswith(".ipynb")]
+        others = [p for p in upload if not p.endswith(".ipynb")]
+        if others:
+            run("rclone", "copy", tmp, dest, "--files-from-raw", "-", data="\n".join(others).encode())
+        if notebooks:
+            colab = ["--ignore-times", "--metadata", "--metadata-set", f"content-type={COLAB}"] if is_drive else []
+            run("rclone", "copy", tmp, dest, *colab, "--files-from-raw", "-", data="\n".join(notebooks).encode())
     if gone:
         run("rclone", "delete", dest, "--files-from-raw", "-", data="\n".join(gone).encode())
     git("update-ref", "refs/synced", target)
