@@ -56,7 +56,7 @@ def _at_each_checkpoint():
     yield from ({"model": m} | kw for m in ABLATION for kw in _ablation())
     yield from ({"model": report.BEST, "feature_set": fs} for fs in FEATURE_SETS)
     yield from ({"model": report.BEST, "scheme": scheme} for scheme in SCHEMES)
-    yield {"model": report.BEST, "scaling": "rank_all"}
+    yield from ({"model": report.BEST, "scaling": sc} for sc in ("rank", "rank_all"))
     yield {"model": "logistic", "scheme": "in_cohort"}
     yield {"model": "logistic", "scheme": "previous_only"}
     yield {"model": "mean", "scheme": "previous_only"}

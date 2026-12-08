@@ -66,3 +66,12 @@ def test_role_filter_keeps_only_that_role():
 def test_strict_rule_hides_scores_not_yet_graded_at_the_midterm():
     strict, loose = features.build("pre_midterm"), features.build("pre_midterm", scores_known_at_deadline=True)
     assert strict["hw_known_frac"].mean() < loose["hw_known_frac"].mean()
+
+
+@pytest.mark.parametrize("checkpoint", ["pre_midterm", "pre_final"])
+def test_points_already_earned_never_exceed_the_course_score(checkpoint):
+    """Earned points come only from scores visible at the cutoff, so the final score is at least that much.
+    0.8 points of slack: 2021-2022 homework points are rounded in the grades file."""
+    d = features.build(checkpoint).merge(targets.table(), on=["year", "actor_id"])
+    d = d[~d["score_missing"]]
+    assert (d["score"] - d["hw_points"] - d["mt_points"] >= -0.8).all()

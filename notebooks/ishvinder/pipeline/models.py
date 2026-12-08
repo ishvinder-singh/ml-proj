@@ -26,7 +26,7 @@ from sklearn.preprocessing import StandardScaler
 
 from .targets import HURDLE_SCORE
 
-SCALINGS = ("none", "z", "rank", "rank_all")
+SCALINGS = ("none", "z", "rank", "rank_all", "rank_hw")
 SEED = 0
 MAE = "neg_mean_absolute_error"     # grid-search scoring for regressors
 AUC = "roc_auc"                     # and for classifiers
@@ -43,6 +43,7 @@ class CohortScaler(BaseEstimator, TransformerMixin):
           "z"         z-score inside each cohort, activity columns
           "rank"      percentile rank inside each cohort, activity columns
           "rank_all"  rank activity and homework scores (for cohorts whose homework marks inflated)
+          "rank_hw"   rank activity and homework scores, keep the midterm raw (paper exam, same meaning every year)
 
     Scaling a test cohort uses that cohort's features, never its labels. A teacher has the same
     information at the checkpoint.
@@ -58,7 +59,8 @@ class CohortScaler(BaseEstimator, TransformerMixin):
         return self
 
     def _targets(self) -> list[str]:
-        prefixes = ("act_",) if self.mode in ("z", "rank") else ("act_", "hw_score", "hw_lead", "mt_score")
+        prefixes = {"z": ("act_",), "rank": ("act_",), "rank_hw": ("act_", "hw_score", "hw_lead")}.get(
+            self.mode, ("act_", "hw_score", "hw_lead", "mt_score"))
         return [c for c in self.columns_ if c.startswith(prefixes)]
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -185,6 +187,27 @@ class Average(BaseEstimator, RegressorMixin):
         return np.mean([m.predict(X) for m in self.members_], axis=0)
 
 
+class Residual(BaseEstimator, RegressorMixin):
+    """Fit `model` on the course score minus the points already earned (`hw_points + mt_points`), and add
+    them back. Trees cannot add numbers; this leaves them only the part still to come."""
+
+    EARNED = ("hw_points", "mt_points")
+
+    def __init__(self, model):
+        self.model = model
+
+    def _earned(self, X: pd.DataFrame) -> np.ndarray:
+        """0 for a feature set without them (clicks only)."""
+        return X[[c for c in self.EARNED if c in X]].sum(axis=1).to_numpy(dtype=float)
+
+    def fit(self, X: pd.DataFrame, y):
+        self.model_ = clone(self.model).fit(X, np.asarray(y, dtype=float) - self._earned(X))
+        return self
+
+    def predict(self, X: pd.DataFrame) -> np.ndarray:
+        return self._earned(X) + self.model_.predict(X)
+
+
 def _pipe(model, scaling: str, select: tuple[str, ...] | None = None) -> Pipeline:
     steps = [("select", Select(select))] if select else []
     return Pipeline([*steps, ("cohort", CohortScaler(scaling)), ("scale", StandardScaler()), ("model", model)])
@@ -228,6 +251,14 @@ def _hurdle(scaling):
     return Hurdle(_logistic(scaling), _ridge(scaling))
 
 
+def _final(scaling):
+    """The final model: mean of a two-part model and two tree models on the points still to come.
+    Fixed hyperparameters; chosen by leave-one-cohort-out error inside the training cohorts."""
+    rf = RandomForestRegressor(n_estimators=300, min_samples_leaf=10, max_features=0.4, random_state=SEED, n_jobs=1)
+    return Average([Hurdle(_pipe(LogisticRegression(C=0.1, max_iter=5000), scaling), _pipe(Ridge(alpha=30.0), scaling)),
+                    Residual(_pipe(rf, scaling)), Residual(_pipe(lgbm("mae"), scaling))])
+
+
 REGRESSORS: dict[str, Callable] = {
     # Baselines. Their inputs are fixed, whatever feature set is asked for.
     "mean": lambda s: Pipeline([("cohort", CohortScaler("none")), ("model", DummyRegressor())]),
@@ -242,6 +273,7 @@ REGRESSORS: dict[str, Callable] = {
     "hurdle": _hurdle,
     "ensemble": lambda s: Average([_ridge(s), _rf(s), _lgbm(s)]),
     "ensemble_hurdle": lambda s: Average([_hurdle(s), _rf(s), _lgbm(s)]),
+    "final": _final,
 }
 CLASSIFIERS: dict[str, Callable] = {
     "logistic": _logistic,

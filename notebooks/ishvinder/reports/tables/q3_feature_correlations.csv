@@ -35,6 +35,7 @@ year,feature,spearman,checkpoint
 2019,hw_missed_streak,-0.3776147006572252,pre_midterm
 2019,hw_any_submitted,0.2274045411409105,pre_midterm
 2019,ctx_lang_est,-0.109951598902006,pre_midterm
+2019,hw_points,0.5917042330605762,pre_midterm
 2021,act_n_events,0.5860957445019924,pre_midterm
 2021,act_n_homework,0.5829990139875105,pre_midterm
 2021,act_n_notes,0.48857551509389746,pre_midterm
@@ -74,6 +75,7 @@ year,feature,spearman,checkpoint
 2021,hw_any_submitted,0.28998775346149913,pre_midterm
 2021,ctx_prior_attempts,-0.232950137119266,pre_midterm
 2021,ctx_lang_est,0.13326108866599262,pre_midterm
+2021,hw_points,0.8198592048791574,pre_midterm
 2022,act_n_events,0.46801990030649143,pre_midterm
 2022,act_n_homework,0.478458704590551,pre_midterm
 2022,act_n_notes,0.4458170673283483,pre_midterm
@@ -114,6 +116,7 @@ year,feature,spearman,checkpoint
 2022,hw_any_submitted,0.38468761827932485,pre_midterm
 2022,ctx_prior_attempts,-0.31135994575871845,pre_midterm
 2022,ctx_lang_est,0.13212418918795676,pre_midterm
+2022,hw_points,0.6515214959626353,pre_midterm
 2023,act_n_events,0.4386786989240349,pre_midterm
 2023,act_n_homework,0.4198098830700678,pre_midterm
 2023,act_n_notes,0.4443887571530145,pre_midterm
@@ -154,6 +157,7 @@ year,feature,spearman,checkpoint
 2023,hw_any_submitted,0.2288847020072306,pre_midterm
 2023,ctx_prior_attempts,-0.38035243276520664,pre_midterm
 2023,ctx_lang_est,0.07337854724282489,pre_midterm
+2023,hw_points,0.706519057291914,pre_midterm
 2024,act_n_events,0.5123435469258183,pre_midterm
 2024,act_n_homework,0.5316995703227699,pre_midterm
 2024,act_n_notes,0.3344001825957606,pre_midterm
@@ -194,6 +198,7 @@ year,feature,spearman,checkpoint
 2024,hw_any_submitted,0.20933740953453248,pre_midterm
 2024,ctx_prior_attempts,-0.2749313473827895,pre_midterm
 2024,ctx_lang_est,0.1771738532821009,pre_midterm
+2024,hw_points,0.7192294007828163,pre_midterm
 2025,act_n_events,0.3746235483617122,pre_midterm
 2025,act_n_homework,0.4424115193022169,pre_midterm
 2025,act_n_notes,0.34575100242696505,pre_midterm
@@ -232,6 +237,7 @@ year,feature,spearman,checkpoint
 2025,hw_any_submitted,0.29161678211340997,pre_midterm
 2025,ctx_prior_attempts,-0.21572639283504666,pre_midterm
 2025,ctx_lang_est,0.05311783890217295,pre_midterm
+2025,hw_points,0.6409839108181004,pre_midterm
 2026,act_n_events,0.6295559286029004,pre_midterm
 2026,act_n_homework,0.6049510830702808,pre_midterm
 2026,act_n_notes,0.5256606703728949,pre_midterm
@@ -272,6 +278,7 @@ year,feature,spearman,checkpoint
 2026,hw_any_submitted,0.31693012131418646,pre_midterm
 2026,ctx_prior_attempts,-0.3387670589496569,pre_midterm
 2026,ctx_lang_est,-0.0724643164933256,pre_midterm
+2026,hw_points,0.6009831318418969,pre_midterm
 2019,act_n_events,0.31430035327795564,post_midterm
 2019,act_n_homework,0.4293688669610383,post_midterm
 2019,act_n_notes,0.14992819338310698,post_midterm
@@ -310,6 +317,8 @@ year,feature,spearman,checkpoint
 2019,mt_taken,0.23439835998564765,post_midterm
 2019,mt_score,0.7280385684826377,post_midterm
 2019,ctx_lang_est,-0.10290785154533466,post_midterm
+2019,hw_points,0.7178941954601157,post_midterm
+2019,mt_points,0.7280385684826377,post_midterm
 2021,act_n_events,0.5942279205255109,post_midterm
 2021,act_n_homework,0.5808871204252646,post_midterm
 2021,act_n_notes,0.4737460149430192,post_midterm
@@ -351,6 +360,8 @@ year,feature,spearman,checkpoint
 2021,mt_score,0.7757014285787277,post_midterm
 2021,ctx_prior_attempts,-0.232950137119266,post_midterm
 2021,ctx_lang_est,0.14454343829374156,post_midterm
+2021,hw_points,0.8198592048791574,post_midterm
+2021,mt_points,0.7757014285787277,post_midterm
 2022,act_n_events,0.45972752867158023,post_midterm
 2022,act_n_homework,0.47101365648377025,post_midterm
 2022,act_n_notes,0.4286899450722581,post_midterm
@@ -393,6 +404,8 @@ year,feature,spearman,checkpoint
 2022,mt_score,0.6714196998443998,post_midterm
 2022,ctx_prior_attempts,-0.31135994575871845,post_midterm
 2022,ctx_lang_est,0.12955586697786298,post_midterm
+2022,hw_points,0.6986964874503552,post_midterm
+2022,mt_points,0.6714196998443998,post_midterm
 2023,act_n_events,0.4287305013761387,post_midterm
 2023,act_n_homework,0.4170099236222039,post_midterm
 2023,act_n_notes,0.4407981005151237,post_midterm
@@ -435,6 +448,8 @@ year,feature,spearman,checkpoint
 2023,mt_score,0.792186384125776,post_midterm
 2023,ctx_prior_attempts,-0.38035243276520664,post_midterm
 2023,ctx_lang_est,0.06855903337633021,post_midterm
+2023,hw_points,0.706519057291914,post_midterm
+2023,mt_points,0.792186384125776,post_midterm
 2024,act_n_events,0.5204267305065259,post_midterm
 2024,act_n_homework,0.5449152332826713,post_midterm
 2024,act_n_notes,0.34492218064135066,post_midterm
@@ -476,6 +491,8 @@ year,feature,spearman,checkpoint
 2024,mt_score,0.7745212071433707,post_midterm
 2024,ctx_prior_attempts,-0.2749313473827895,post_midterm
 2024,ctx_lang_est,0.1767537927518189,post_midterm
+2024,hw_points,0.7646090054128254,post_midterm
+2024,mt_points,0.7745212071433707,post_midterm
 2025,act_n_events,0.43985484848829,post_midterm
 2025,act_n_homework,0.4813642707330382,post_midterm
 2025,act_n_notes,0.4036274567038099,post_midterm
@@ -518,6 +535,8 @@ year,feature,spearman,checkpoint
 2025,mt_score,0.6473066238484992,post_midterm
 2025,ctx_prior_attempts,-0.21572639283504666,post_midterm
 2025,ctx_lang_est,0.10317188996237604,post_midterm
+2025,hw_points,0.6409839108181004,post_midterm
+2025,mt_points,0.6473066238484992,post_midterm
 2026,act_n_events,0.6244185620220061,post_midterm
 2026,act_n_homework,0.6015602179230735,post_midterm
 2026,act_n_notes,0.5101019883326781,post_midterm
@@ -560,3 +579,5 @@ year,feature,spearman,checkpoint
 2026,mt_score,0.7826988929518112,post_midterm
 2026,ctx_prior_attempts,-0.3387670589496569,post_midterm
 2026,ctx_lang_est,-0.046289804950731074,post_midterm
+2026,hw_points,0.6009831318418969,post_midterm
+2026,mt_points,0.7826988929518112,post_midterm

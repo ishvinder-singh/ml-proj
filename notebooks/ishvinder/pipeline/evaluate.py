@@ -78,6 +78,8 @@ def _fitted_copy(est):
                              _fitted_copy(est.regressor_), est.threshold)
     if isinstance(est, models.Average):
         return models.Average([_fitted_copy(m) for m in est.members_])
+    if isinstance(est, models.Residual):
+        return models.Residual(_fitted_copy(est.model_))
     return clone(est)
 
 

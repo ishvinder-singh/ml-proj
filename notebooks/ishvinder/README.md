@@ -3,6 +3,11 @@
 Predicting the final course result from Moodle activity (question 2), how activity changed (question 1) and whether
 models trained on earlier cohorts hold for later ones (question 3). Built on the shared loader, `tcs.load`.
 
+**Final version: [`final_code/p2_final.ipynb`](final_code/p2_final.ipynb).** All three questions in one notebook that
+needs nothing but `tcs.load`: predicted score and letter (A–F) for every test student at four checkpoints, the
+transfer comparison, and the activity tests. Under a minute on a laptop. The modules below are the long-form version
+it was distilled from; `run_all.py` scores the same final model (`final`) against every alternative.
+
 ```bash
 uv run python notebooks/ishvinder/scripts/run_all.py           # raw data -> features, predictions, tables, figures, page (10 min)
 uv run python notebooks/ishvinder/scripts/run_all.py --quick   # smoke test: 3 models, 20 s, output in reports/quick/
@@ -51,6 +56,7 @@ notebooks/ishvinder/
 ├── mappings/             event_actions.csv: (component, event name) -> action, hand-edited
 ├── reports/              tables/, figures/, results.html, findings.md (hand-written), results_log.csv
 ├── tests/                pipeline tests on a synthetic dataset, plus real-data checks
+├── final_code/p2_final.ipynb   the whole project in one notebook
 ├── q1_activity_trends.ipynb, q2_prediction.ipynb, q3_drift.ipynb   one per research question, computed live
 ├── run_pipeline.ipynb    shows the last full run's results; optional tests and smoke run
 └── 01_data_walkthrough.ipynb

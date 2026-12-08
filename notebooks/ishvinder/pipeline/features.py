@@ -13,6 +13,8 @@ Column prefixes name the feature set:
     hw_    homework submission and scores known at the cutoff
     mt_    midterm 1 score, from the post_midterm checkpoint on
     ctx_   known before the course starts: earlier attempts, language
+    hw_points, mt_points   course points already earned (visible homework scores, 0.4 x midterm 1).
+           The course score is exact arithmetic on its parts, so a model can predict the rest.
 """
 
 from __future__ import annotations
@@ -190,6 +192,15 @@ def _context(roster: pd.DataFrame, k: Known) -> pd.DataFrame:
     return out
 
 
+def _points(k: Known, X: pd.DataFrame, n_homeworks: pd.Series) -> pd.DataFrame:
+    """Course points earned by the cutoff: 20 / (homeworks that year) per full-marks homework, 0.4 per midterm point."""
+    h = k.homework
+    pts = (h["score"].fillna(0) * 20 / h["year"].map(n_homeworks)).groupby([h["year"], h["actor_id"]]).sum()
+    X = X.merge(pts.rename("hw_points").reset_index(), on=KEY, how="left").fillna({"hw_points": 0.0})
+    X["mt_points"] = 40 * X["mt_score"] if "mt_score" in X else 0.0
+    return X
+
+
 def build_at(cutoffs: pd.Series, events: pd.DataFrame, hw: pd.DataFrame, roster: pd.DataFrame,
              course_runs: pd.DataFrame, midterm: pd.DataFrame | None = None,
              midterm_known: pd.Series | None = None) -> pd.DataFrame:
@@ -200,7 +211,8 @@ def build_at(cutoffs: pd.Series, events: pd.DataFrame, hw: pd.DataFrame, roster:
     X = roster
     for part in (_activity(k, roster, course_runs), _homework(k, roster), _midterm(k, roster), _context(roster, k)):
         X = X.merge(part, on=KEY, how="left")
-    return X.sort_values(KEY, ignore_index=True)
+    n_homeworks = hw.groupby("year")["homework_no"].nunique()
+    return _points(k, X, n_homeworks).sort_values(KEY, ignore_index=True)
 
 
 def build(checkpoint: str, scores_known_at_deadline: bool = False) -> pd.DataFrame:

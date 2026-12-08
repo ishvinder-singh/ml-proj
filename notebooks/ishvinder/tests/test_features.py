@@ -57,11 +57,13 @@ def test_scores_and_submissions_after_the_cutoff_change_nothing(tiny, checkpoint
 
 
 def test_midterm_score_appears_only_once_it_is_known(tiny):
-    assert not [c for c in tiny.build("pre_midterm").columns if c.startswith("mt_")]
+    pre = tiny.build("pre_midterm")
+    assert [c for c in pre.columns if c.startswith("mt_")] == ["mt_points"] and (pre["mt_points"] == 0).all()
     post = tiny.build("post_midterm")
     assert {"mt_score", "mt_taken"} <= set(post.columns)
     T = tiny.targets.merge(post, on=["year", "actor_id"])
     assert np.allclose(T["mt_score"], T["midterm_1"].fillna(0) / 100)
+    assert np.allclose(T["mt_points"], 0.4 * T["midterm_1"].fillna(0))
 
 
 def test_exam_and_noise_events_are_ignored(tiny):
@@ -187,4 +189,4 @@ def test_every_feature_matches_a_hand_count():
 
 def test_midterm_columns_need_both_scores_and_the_time_they_were_known():
     X = features.build_at(pd.Series({2025: CUT}), EVENTS, HOMEWORK, ROSTER, RUNS, midterm=MIDTERM)
-    assert not [c for c in X.columns if c.startswith("mt_")]
+    assert [c for c in X.columns if c.startswith("mt_")] == ["mt_points"] and (X["mt_points"] == 0).all()

@@ -21,15 +21,16 @@ import pandas as pd
 
 from . import evaluate
 
-BEST = "ensemble_hurdle"
+BEST = "final"
 HEADLINE = {"variant": "strict", "target": "score", "scheme": "all_prior", "feature_set": "combined",
-            "scaling": "rank"}
+            "scaling": "rank_hw"}
 CHECKPOINTS = {"early": "2nd homework deadline", "pre_midterm": "Before midterm",
                "post_midterm": "Midterm graded", "pre_final": "Before final"}
 MODELS = {"mean": "Training mean", "hw_count": "Homework count", "ridge_counts": "Ridge, click counts",
           "ridge": "Ridge", "lasso": "Lasso", "rf": "Random forest", "lgbm": "LightGBM",
           "lgbm_huber": "LightGBM, Huber loss", "hurdle": "Hurdle", "ensemble": "Ensemble: ridge + RF + LightGBM",
-          "ensemble_hurdle": "Ensemble: hurdle + RF + LightGBM"}
+          "ensemble_hurdle": "Ensemble: hurdle + RF + LightGBM",
+          "final": "Final: hurdle + RF + LightGBM on points still to come"}
 # Proposal targets, judged before the midterm: (metric, threshold, label)
 TARGETS = [("mae_gain", 0.25, "Error cut vs mean ≥ 25%"), ("letter_within1", 0.75, "Letter within one ≥ 75%"),
            ("auc_at_risk", 0.85, "At-risk AUC ≥ 0.85"), ("recall_share", 0.70, "At-risk recall ≥ 0.70")]
@@ -310,7 +311,9 @@ def write(reports: Path, model: str = BEST) -> Path:
     return out
 
 
-TEMPLATE = """<title>TCS Moodle Results</title>
+TEMPLATE = """<!DOCTYPE html>
+<title>TCS Moodle Results</title>
+<meta name="claude:search" content="Results report for a machine learning project on eight years of Moodle logs and grades from a university course. Tables and charts show prediction error at four checkpoints, letter-grade accuracy, at-risk detection, transfer between yearly cohorts and activity trends, with an iteration log.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">

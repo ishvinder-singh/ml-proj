@@ -1,10 +1,10 @@
-"""Every notebook in notebooks/ishvinder runs top to bottom on the real data (about a minute in all)."""
+"""Every notebook in notebooks/ishvinder and its final_code/ runs top to bottom on the real data (about 2 minutes)."""
 
 import pytest
 
 from pipeline import HOME
 
-NOTEBOOKS = sorted(HOME.glob("*.ipynb"))
+NOTEBOOKS = sorted([*HOME.glob("*.ipynb"), *HOME.glob("final_code/*.ipynb")])
 
 
 @pytest.mark.slow
