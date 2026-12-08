@@ -9,7 +9,7 @@
 
 - Homework and midterm carry most of the signal. Before the midterm, clicks alone cut the error by 23%, homework alone by 28%, both by 31%.
 - At-risk AUC is mostly dropout detection. Before the midterm: dropout 0.96, fail among students who finish 0.79.
-- Before the final, 40% of the score (the final exam) is still unknown: every 10 points of error on the exam is 4 points on the score.
+- Before the final, 40% of the score (the final exam) is still unknown. Each 10 points of error on the exam is 4 points on the score.
 
 ## Q1: how did activity change?
 
