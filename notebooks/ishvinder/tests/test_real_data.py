@@ -75,3 +75,17 @@ def test_points_already_earned_never_exceed_the_course_score(checkpoint):
     d = features.build(checkpoint).merge(targets.table(), on=["year", "actor_id"])
     d = d[~d["score_missing"]]
     assert (d["score"] - d["hw_points"] - d["mt_points"] >= -0.8).all()
+
+
+@pytest.mark.slow
+def test_final_notebook_builds_the_same_features_as_the_pipeline():
+    """The final notebook keeps its own copy of the feature code; this catches the two drifting apart."""
+    import nbformat
+    from pipeline import HOME
+    cells = [c.source for c in nbformat.read(HOME / "final_code/p2_final.ipynb", as_version=4).cells
+             if c.cell_type == "code"]
+    upto = next(i for i, src in enumerate(cells) if "FEATURES = {" in src)
+    ns = {}
+    exec("\n".join(cells[:upto + 1]), ns)
+    for cp in checkpoints.ALL:
+        pd.testing.assert_frame_equal(ns["FEATURES"][cp], features.build(cp), check_dtype=False, atol=1e-9)

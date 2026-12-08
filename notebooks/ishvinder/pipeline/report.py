@@ -194,6 +194,16 @@ def _headline_section(h: pd.DataFrame) -> str:
     return (f"{table}<h3>Proposal targets, before the midterm</h3><ul class=\"chips\">{''.join(chips)}</ul>")
 
 
+def _with_change(row: pd.Series, prev: pd.Series | None, col: str, digits: int = 2) -> str:
+    """The value, and its change from the previous logged run (lower is better)."""
+    v = float(row[col])
+    if prev is None:
+        return _num(v, digits)
+    delta = v - float(prev[col])
+    tone = "better" if delta < -1e-9 else "worse" if delta > 1e-9 else "same"
+    return f'{_num(v, digits)} <span class="delta {tone}">{_signed(delta, digits)}</span>'
+
+
 def _log_section(log: pd.DataFrame) -> str:
     if log.empty:
         return "<p class=\"muted\">No iterations logged yet.</p>"
@@ -201,17 +211,8 @@ def _log_section(log: pd.DataFrame) -> str:
     for i in range(len(log) - 1, -1, -1):
         r = log.iloc[i]
         prev = log.iloc[i - 1] if i else None
-
-        def cell(k, d=2):
-            v = float(r[k])
-            if prev is None:
-                return _num(v, d)
-            delta = v - float(prev[k])
-            tone = "better" if delta < -1e-9 else "worse" if delta > 1e-9 else "same"
-            return f'{_num(v, d)} <span class="delta {tone}">{_signed(delta, d)}</span>'
-
         rows.append([_e(r["date"]), _e(r["change"]), _e(MODELS.get(r["model"], r["model"])),
-                     *[cell(f"mae_{c}") for c in CHECKPOINTS], _num(float(r["auc_pre_midterm"]), 3),
+                     *[_with_change(r, prev, f"mae_{c}") for c in CHECKPOINTS], _num(float(r["auc_pre_midterm"]), 3),
                      _num(float(r["recall_pre_midterm"]), 2), _pct(float(r["within1_pre_midterm"]))])
     return _table(["Date", "Change", "Model", *[f"Error, {v.lower()}" for v in CHECKPOINTS.values()],
                    "AUC before midterm", "Recall before midterm", "Within one before midterm"], rows, "num log")
