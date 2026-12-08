@@ -21,6 +21,7 @@
 - Live-session activity fell most: median 36 events per student remote, 21 hybrid, 4 in 2025–26.
 - Homework goes in earlier in 2025–26: median 5.3 hours before the deadline, against 2.4–2.8 before.
 - Teacher events per student peaked in 2022 (300). Grading in Moodle rose from 12 per student in 2019 to 43–73 from 2022; viewing pages, submissions and reports peaked in 2022–24 (168–178).
+- Teacher activity peaks around the midterm (weeks 8–10) and the final (weeks 15–17), and from 2022 also in week 0.
 - Moodle logs no in-person attendance, so in-person years undercount student activity.
 
 ## Q3: do models transfer to later cohorts?
@@ -30,7 +31,7 @@
   - 2025: homework marks were high and the midterm average low (60). The midterm removes most of the shift.
   - 2023: the final exam average was low (63) and 17 of 106 students finished without a grade. Nothing before the final shows it.
 - Ranking within a cohort holds, so AUC stays high.
-- Homework marks rose to 83 (2025) and 94 (2026); exam marks did not. The homework–exam correlation shows no clear trend (Spearman 0.38–0.66 per year).
+- Homework marks rose to 83 (2025) and 94 (2026); exam marks did not. The homework–exam correlation shows no clear trend (Spearman 0.38–0.66 per year); 2025's 95% interval overlaps every earlier year's, 2026's every one except 2021's.
 
 ## Caveat
 
