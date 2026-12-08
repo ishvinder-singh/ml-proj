@@ -65,8 +65,9 @@ def as_of(cutoffs: pd.Series, events: pd.DataFrame, hw: pd.DataFrame,
     cut = h["year"].map(cutoffs)
     h = h[h["deadline"] <= cut].copy()
     cut = cut.loc[h.index]
-    h["submitted"] = h["submitted_at"].notna() & (h["submitted_at"] <= cut)
     visible = h["known_at"].notna() & (h["known_at"] <= cut)
+    # With no submit event in the log, only a visible score shows the homework was handed in.
+    h["submitted"] = h["submitted_at"].notna() & (h["submitted_at"] <= cut) & (h["submit_logged"] | visible)
     # A homework not handed in by its deadline scores 0, and that is known at the deadline.
     h["score"] = np.where(visible, h["score_norm"], np.where(h["submitted"], np.nan, 0.0))
     h["lead_h"] = ((h["deadline"] - h["submitted_at"]).dt.total_seconds() / 3600).where(h["submitted"])

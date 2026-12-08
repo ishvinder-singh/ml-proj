@@ -126,10 +126,10 @@ EVENTS = pd.DataFrame([
 ])
 
 
-def _hw(actor, n, deadline, submitted=None, known=None, score=np.nan):
+def _hw(actor, n, deadline, submitted=None, known=None, score=np.nan, logged=True):
     ts = lambda s: _t(s) if s else pd.NaT  # noqa: E731
     return {"year": 2025, "actor_id": actor, "homework_no": n, "deadline": ts(deadline), "submitted_at": ts(submitted),
-            "known_at": ts(known), "score_norm": score}
+            "known_at": ts(known), "score_norm": score, "submit_logged": logged and submitted is not None}
 
 
 HOMEWORK = pd.DataFrame([
@@ -190,3 +190,11 @@ def test_every_feature_matches_a_hand_count():
 def test_midterm_columns_need_both_scores_and_the_time_they_were_known():
     X = features.build_at(pd.Series({2025: CUT}), EVENTS, HOMEWORK, ROSTER, RUNS, midterm=MIDTERM)
     assert [c for c in X.columns if c.startswith("mt_")] == ["mt_points"] and (X["mt_points"] == 0).all()
+
+
+def test_homework_with_no_submit_event_counts_as_handed_in_once_its_score_shows():
+    hw = pd.DataFrame([_hw("S1", 1, "2025-02-09 23:59", "2025-02-09 23:59", "2025-02-25", 0.7, logged=False)])
+    before = features.as_of(pd.Series({2025: CUT}), EVENTS, hw).homework
+    after = features.as_of(pd.Series({2025: _t("2025-02-26")}), EVENTS, hw).homework
+    assert before[["submitted", "score"]].values.tolist() == [[False, 0.0]]
+    assert after[["submitted", "score"]].values.tolist() == [[True, 0.7]]

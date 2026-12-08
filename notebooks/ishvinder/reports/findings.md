@@ -2,13 +2,16 @@
 
 - Predicted score = points already earned (visible homework scores, 0.4 × midterm 1) + predicted points still to come. The course score is exact arithmetic on its parts, so the trees only learn the unknown part.
 - Mean of a two-part model (dropout classifier + ridge), a random forest and LightGBM, fixed hyperparameters. Clicks and homework marks ranked within cohort; the midterm stays raw.
-- Chosen by leave-one-cohort-out error inside the training cohorts, not on the test cohorts. MAE 16.7 / 13.8 / 11.3 / 9.5 at the four checkpoints, against 16.5 / 14.3 / 11.6 / 9.4 for the intermediate model picked on test cohorts. Beats ridge in 5 of 5 test cohorts at three checkpoints, 3 of 5 before the midterm.
-- Every student gets a letter on the official scale. Before the midterm 38% are exact and 74% within one letter; before the final 50% and 87%. Of the 94 test students who failed or left, 78 are predicted F before the final.
+- Chosen by leave-one-cohort-out error inside the training cohorts, not on the test cohorts. MAE 17.0 / 13.9 / 11.3 / 9.4 at the four checkpoints, against 16.5 / 14.3 / 11.6 / 9.4 for the intermediate model picked on test cohorts. Beats ridge in 5 of 5 test cohorts at three checkpoints, 3 of 5 before the midterm.
+- Every student gets a letter on the official scale. Before the midterm 38% are exact and 74% within one letter; before the final 49% and 87%. Before the final, 80% of test students who failed or left are predicted F.
+- Exact-letter accuracy stops near 50% before the final. Random 5-fold over all years mixed also gives 50%; the midterm explains 22% of the variance of the final exam. 67% exact would need the final exam predicted within 15 points (sd).
+- `predict_year` in the final notebook predicts a new year from its files on a checkpoint date. Given 2026 as it stood at each checkpoint, it reproduces the walk-forward 2026 predictions exactly.
+- Leak fixed: a homework with a score but no submit event used to count as handed in at its deadline even when the score appeared after the checkpoint. It now counts once the score is visible. Early MAE rose from 16.7 to 17.0; the other checkpoints moved by at most 0.1.
 
 ## Q2: how well can final results be predicted?
 
 - Homework and midterm carry most of the signal. Before the midterm, clicks alone cut the error by 23%, homework alone by 28%, both by 31%.
-- At-risk AUC is mostly dropout detection. Before the midterm: dropout 0.96, fail among students who finish 0.79.
+- At-risk AUC is mostly dropout detection. Before the midterm: dropout 0.96, fail among students who finish 0.78.
 - Before the final, 40% of the score (the final exam) is still unknown. Each 10 points of error on the exam is 4 points on the score.
 
 ## Q1: how did activity change?
@@ -19,7 +22,7 @@
 
 ## Q3: do models transfer to later cohorts?
 
-- Yes. Training on all earlier cohorts beats training on the previous cohort alone at every checkpoint (13.8 vs 16.8 before the midterm), and beats 5-fold training inside the test cohort after the second homework deadline (14.4 before the midterm).
+- Yes. Training on all earlier cohorts beats training on the previous cohort alone at every checkpoint (13.9 vs 16.6 before the midterm), and beats 5-fold training inside the test cohort after the second homework deadline (14.4 before the midterm).
 - Most error is one shift for the whole cohort. Before the midterm, 2023 is predicted 11 points too high and 2025 8 points too high.
   - 2025: homework marks were high and the midterm average low (60). The midterm removes most of the shift.
   - 2023: the final exam average was low (63) and 17 of 106 students left without a grade. Nothing before the final shows it.
